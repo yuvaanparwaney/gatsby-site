@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Element 6 — The Valley of Ashes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=EB+Garamond:ital@0;1&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink:#0B0E13; --gold:#C8A951; --bright-gold:#E8C766; --cream:#F3E9CE;
+    --ash-bg:#1A1B1D; --ash:#8A8A86; --dust:#C4C4BE; --slate:#2B2D30;
+    --green:#2FB673; --green-glow:rgba(47,182,115,0.55); --red:#7A2E2E;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#16171a; }
+  #scene { position:fixed; inset:0; touch-action:none; cursor:ns-resize; }
+  canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+
+  #grain { position:fixed; inset:-50%; width:200%; height:200%; pointer-events:none;
+    opacity:0.085; mix-blend-mode:overlay; z-index:6;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain 0.7s steps(5) infinite; }
+  @keyframes grain {0%{transform:translate(0,0)}20%{transform:translate(-1.5%,1%)}40%{transform:translate(1%,-1.5%)}60%{transform:translate(-1%,-1%)}80%{transform:translate(1.5%,1%)}100%{transform:translate(0,0)}}
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:5;
+    background:radial-gradient(ellipse 120% 105% at 50% 50%, rgba(0,0,0,0) 38%, rgba(10,10,11,0.66) 100%); }
+
+  .hud { position:fixed; z-index:8; pointer-events:none; font-family:'Jost',sans-serif; font-weight:300; text-shadow:0 1px 4px rgba(0,0,0,0.5); }
+  #series { top:clamp(20px,4vh,40px); left:clamp(22px,4vw,48px);
+    font-size:11px; letter-spacing:0.42em; text-transform:uppercase; color:rgba(196,196,190,0.5); }
+  #series b { font-weight:500; color:rgba(196,196,190,0.8); }
+  #odo { top:clamp(20px,4vh,40px); right:clamp(22px,4vw,48px); text-align:right;
+    font-size:11px; letter-spacing:0.3em; text-transform:uppercase; }
+  #odo .v { font-variant-numeric:tabular-nums; font-size:18px; letter-spacing:0.14em; color:rgba(196,196,190,0.7); }
+  #odo .l { font-size:9.5px; letter-spacing:0.32em; color:rgba(196,196,190,0.35); margin-top:3px; }
+  #quote { bottom:clamp(54px,10vh,96px); left:50%; transform:translateX(-50%); text-align:center;
+    width:min(82vw,660px); font-family:'EB Garamond',serif; font-style:italic; font-size:clamp(16px,2.2vw,24px);
+    color:rgba(196,196,190,0.0); text-shadow:0 2px 22px rgba(0,0,0,0.8); transition:color 2s ease; }
+  #quote.show { color:rgba(196,196,190,0.58); }
+  #hint { bottom:clamp(22px,5vh,46px); left:50%; transform:translateX(-50%); text-align:center;
+    font-size:11px; letter-spacing:0.36em; text-transform:uppercase; color:rgba(196,196,190,0.44); transition:opacity 1s ease; }
+</style>
+</head>
+<body>
+  <div id="scene"><canvas id="c"></canvas></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="series" class="hud">Surface &amp; Ash &nbsp;·&nbsp; <b>VI</b> &nbsp;·&nbsp; The Valley of Ashes</div>
+  <div id="odo" class="hud"><div class="v" id="odoV">0.0</div><div class="l">miles · nothing grows here</div></div>
+  <div id="quote" class="hud">“a fantastic farm where ashes grow like wheat”</div>
+  <div id="hint" class="hud">Scroll to move through the dust</div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+  const sceneEl=document.getElementById('scene');
+  const quoteEl=document.getElementById('quote'); const hintEl=document.getElementById('hint');
+  const odoV=document.getElementById('odoV');
+  let W=0,H=0,DPR=1;
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function smooth(e0,e1,x){const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);}
+  function mix(c1,c2,t){return [Math.round(lerp(c1[0],c2[0],t)),Math.round(lerp(c1[1],c2[1],t)),Math.round(lerp(c1[2],c2[2],t))];}
+  function rgb(c,a){return a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+  let SEED=1; function rnd(){SEED=(SEED*1103515245+12345)&0x7fffffff;return SEED/0x7fffffff;}
+
+  /* ---------- projection ---------- */
+  const FOCAL=600, CAMH=58, NEAR=42, LOOP=1640, FAR=NEAR+LOOP;
+  let horizon=0, cxs=0;
+  // fog palette
+  const FOG=[150,150,146], SKYTOP=[78,80,86], GROUND=[104,102,98], GROUNDLOW=[150,150,146];
+  const FIGDARK=[76,76,73];
+
+  /* ---------- particles + figures ---------- */
+  let dust=[], figs=[];
+  function build(){
+    SEED=99;
+    dust=[];
+    const N = W<760?420:760;
+    for(let i=0;i<N;i++){
+      dust.push({
+        x:(rnd()-0.5)*1100, y:-40+rnd()*300, z:NEAR+rnd()*LOOP,
+        g:128+Math.round(rnd()*48), sz:0.7+rnd()*2.2,
+        wind:rnd()*6.28, windA:8+rnd()*26, fall:(rnd()-0.5)*18
+      });
+    }
+    // figures placed at staggered depths for the first journey, then recycle
+    figs=[];
+    const seq=[
+      {type:'pole', z:300, x:340},
+      {type:'worker', z:560, x:-140},
+      {type:'heap', z:760, x:260},
+      {type:'pump', z:1020, x:-330},
+      {type:'tree', z:1280, x:180},
+      {type:'billboard', z:1520, x:-60},
+      {type:'pole', z:1600, x:-420}
+    ];
+    for(const s of seq) figs.push({type:s.type, z:s.z, x:s.x, h:figH(s.type), seed:rnd()*999});
+  }
+  function figH(type){ return {worker:118, pump:150, billboard:300, pole:330, tree:210, heap:64}[type]||120; }
+  function recycleFig(f){
+    SEED=Math.round(f.seed+performance.now()*0.001)+1;
+    const types=['worker','worker','pump','pole','tree','heap','heap','billboard'];
+    f.type=types[Math.floor(rnd()*types.length)];
+    f.x=(rnd()-0.5)*820; f.h=figH(f.type); f.seed=rnd()*999;
+  }
+
+  /* ---------- state ---------- */
+  let T=0, vel=0, dragging=false, startY=0, startT=0, lastY=0;
+  const AMBIENT=0.20;
+  let interacted=false, idleAccum=0;
+
+  function fog(d){
+    // emerge from far, fade as it passes very near
+    const emerge=clamp((FAR - d)/(FAR - (NEAR+520)),0,1);     // 0 far -> 1 by mid
+    const pass=clamp((d-NEAR)/120,0,1);                        // fade in last stretch
+    return clamp(emerge,0,1)*pass;
+  }
+
+  /* ---------- figure silhouettes (screen space) ---------- */
+  function figureCol(d, baseAlpha){
+    // distant -> fog colour (barely there); near -> dark silhouette
+    const near=smooth(FAR, NEAR+200, d);
+    return { col: mix(FOG, FIGDARK, near), a: baseAlpha };
+  }
+  function drawWorker(x,by,h,col,a){
+    const w=h*0.42;
+    ctx.fillStyle=rgb(col,a);
+    // legs
+    ctx.beginPath(); ctx.moveTo(x-w*0.22,by); ctx.lineTo(x-w*0.05,by-h*0.42); ctx.lineTo(x+w*0.08,by-h*0.42); ctx.lineTo(x+w*0.02,by); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x+w*0.06,by); ctx.lineTo(x+w*0.18,by-h*0.4); ctx.lineTo(x+w*0.30,by-h*0.4); ctx.lineTo(x+w*0.30,by); ctx.closePath(); ctx.fill();
+    // torso (stooped)
+    ctx.beginPath(); ctx.moveTo(x-w*0.12,by-h*0.4); ctx.lineTo(x+w*0.34,by-h*0.4);
+    ctx.lineTo(x+w*0.46,by-h*0.82); ctx.lineTo(x+w*0.12,by-h*0.86); ctx.closePath(); ctx.fill();
+    // head
+    ctx.beginPath(); ctx.arc(x+w*0.34,by-h*0.92,h*0.11,0,Math.PI*2); ctx.fill();
+    // arm + shovel
+    ctx.strokeStyle=rgb(col,a); ctx.lineWidth=h*0.05; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(x+w*0.3,by-h*0.7); ctx.lineTo(x+w*0.7,by-h*0.5); ctx.stroke();
+    ctx.lineWidth=h*0.025; ctx.beginPath(); ctx.moveTo(x+w*0.55,by-h*0.58); ctx.lineTo(x+w*0.85,by-h*0.1); ctx.stroke();
+  }
+  function drawPump(x,by,h,col,a){
+    const w=h*0.36;
+    ctx.fillStyle=rgb(col,a);
+    ctx.fillRect(x-w/2, by-h*0.86, w, h*0.86);            // body
+    ctx.beginPath(); ctx.moveTo(x-w/2,by-h*0.86); ctx.lineTo(x,by-h*1.0); ctx.lineTo(x+w/2,by-h*0.86); ctx.closePath(); ctx.fill(); // peak
+    ctx.beginPath(); ctx.arc(x,by-h*1.06,h*0.1,0,Math.PI*2); ctx.fill();  // globe
+    // hose
+    ctx.strokeStyle=rgb(col,a); ctx.lineWidth=h*0.03;
+    ctx.beginPath(); ctx.moveTo(x+w/2,by-h*0.55); ctx.quadraticCurveTo(x+w*1.1,by-h*0.4,x+w*0.9,by-h*0.05); ctx.stroke();
+  }
+  function drawBillboard(x,by,h,col,a){
+    const w=h*1.55;
+    // posts
+    ctx.fillStyle=rgb(col,a); ctx.fillRect(x-w*0.32,by-h*0.5,h*0.05,h*0.5); ctx.fillRect(x+w*0.28,by-h*0.5,h*0.05,h*0.5);
+    // panel
+    ctx.fillStyle=rgb(mix(col,FOG,0.3),a*0.9); ctx.fillRect(x-w/2,by-h,w,h*0.62);
+    ctx.strokeStyle=rgb(col,a); ctx.lineWidth=Math.max(1,h*0.02); ctx.strokeRect(x-w/2,by-h,w,h*0.62);
+    // faint eyes
+    ctx.fillStyle=rgb(mix(col,FIGDARK,0.5),a*0.8);
+    ctx.beginPath(); ctx.ellipse(x-w*0.16,by-h*0.66,w*0.1,h*0.1,0,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x+w*0.16,by-h*0.66,w*0.1,h*0.1,0,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle=rgb(col,a*0.7); ctx.lineWidth=Math.max(1,h*0.012);
+    ctx.beginPath(); ctx.arc(x-w*0.16,by-h*0.66,w*0.13,0,Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x+w*0.16,by-h*0.66,w*0.13,0,Math.PI*2); ctx.stroke();
+  }
+  function drawPole(x,by,h,col,a){
+    ctx.strokeStyle=rgb(col,a); ctx.lineWidth=Math.max(1.5,h*0.025); ctx.lineCap='butt';
+    ctx.beginPath(); ctx.moveTo(x,by); ctx.lineTo(x,by-h); ctx.stroke();
+    ctx.lineWidth=Math.max(1,h*0.018);
+    ctx.beginPath(); ctx.moveTo(x-h*0.14,by-h*0.86); ctx.lineTo(x+h*0.14,by-h*0.86); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x-h*0.1,by-h*0.74); ctx.lineTo(x+h*0.1,by-h*0.74); ctx.stroke();
+  }
+  function drawTree(x,by,h,col,a){
+    ctx.strokeStyle=rgb(col,a); ctx.lineWidth=Math.max(1.5,h*0.04); ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(x,by); ctx.lineTo(x,by-h*0.6); ctx.stroke();
+    ctx.lineWidth=Math.max(1,h*0.022);
+    const br=[[-0.5,-0.75],[0.5,-0.8],[-0.3,-0.95],[0.35,-0.95],[0,-1.05]];
+    for(const b of br){ ctx.beginPath(); ctx.moveTo(x,by-h*0.55); ctx.lineTo(x+b[0]*h*0.5,by-h*0.55+(b[1]+0.55)*h); ctx.stroke(); }
+  }
+  function drawHeap(x,by,h,col,a){
+    ctx.fillStyle=rgb(col,a);
+    ctx.beginPath(); ctx.moveTo(x-h*1.6,by);
+    ctx.quadraticCurveTo(x-h*0.6,by-h*1.3,x,by-h*0.95);
+    ctx.quadraticCurveTo(x+h*0.8,by-h*1.4,x+h*1.7,by); ctx.closePath(); ctx.fill();
+  }
+  function drawFigure(f,t){
+    const d=f.z - T;
+    if(d<NEAR){ f.z+=LOOP; recycleFig(f); return; }
+    if(d>FAR){ f.z-=LOOP; return; }
+    const scale=FOCAL/d;
+    const sx=cxs + f.x*scale;
+    const by=horizon + CAMH*scale;
+    const hh=f.h*scale;
+    const a=fog(d)*0.84;
+    if(a<=0.015) return;
+    const fc=figureCol(d, a);
+    switch(f.type){
+      case 'worker': drawWorker(sx,by,hh,fc.col,fc.a); break;
+      case 'pump': drawPump(sx,by,hh,fc.col,fc.a); break;
+      case 'billboard': drawBillboard(sx,by,hh,fc.col,fc.a); break;
+      case 'pole': drawPole(sx,by,hh,fc.col,fc.a); break;
+      case 'tree': drawTree(sx,by,hh,fc.col,fc.a); break;
+      case 'heap': drawHeap(sx,by,hh,fc.col,fc.a); break;
+    }
+  }
+
+  /* ---------- fog banks ---------- */
+  function drawBanks(t, frontPass){
+    const rows = frontPass?[ [0.78,0.10,0.05], [0.92,0.16,0.03] ] : [ [0.56,0.05,0.10],[0.66,0.07,0.07] ];
+    for(const r of rows){
+      const y=horizon + (H-horizon)*r[0];
+      const drift=Math.sin(t*r[2]+r[0]*9)*W*0.06;
+      const g=ctx.createLinearGradient(0,y-H*r[1],0,y+H*r[1]);
+      g.addColorStop(0,rgb(FOG,0)); g.addColorStop(0.5,rgb(FOG,frontPass?0.10:0.14)); g.addColorStop(1,rgb(FOG,0));
+      ctx.save(); ctx.translate(drift,0); ctx.fillStyle=g; ctx.fillRect(-W*0.1,y-H*r[1],W*1.2,H*r[1]*2); ctx.restore();
+    }
+  }
+
+  /* ---------- dust ---------- */
+  function drawDust(t, far){
+    for(const p of dust){
+      let d=p.z - T;
+      if(d<NEAR){ p.z+=LOOP; p.x=(rnd()-0.5)*1100; p.y=-40+rnd()*300; d=p.z-T; }
+      else if(d>FAR){ p.z-=LOOP; d=p.z-T; }
+      if(far ? (d<=520) : (d>520)) continue;
+      const scale=FOCAL/d;
+      const wob=Math.sin(t*0.25+p.wind)*p.windA;
+      const sx=cxs + (p.x+wob)*scale;
+      const sy=horizon - (p.y + p.fall*Math.sin(t*0.2+p.wind))*scale + CAMH*scale*0.0;
+      const a=fog(d) * (0.14+0.42*smooth(FAR,NEAR+400,d));
+      if(a<=0.01) continue;
+      const r=clamp(p.sz*scale*0.8, 0.5, 3.6);
+      ctx.fillStyle=rgb(mix(FOG,[p.g,p.g,p.g-4], smooth(FAR,NEAR+300,d)), a);
+      ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.fill();
+    }
+  }
+
+  /* ---------- scene ---------- */
+  function drawScene(t){
+    horizon=H*0.5; cxs=W*0.5;
+    // sky
+    const sg=ctx.createLinearGradient(0,0,0,horizon);
+    sg.addColorStop(0,rgb(SKYTOP)); sg.addColorStop(1,rgb(FOG));
+    ctx.fillStyle=sg; ctx.fillRect(0,0,W,horizon+1);
+    // ground
+    const gg=ctx.createLinearGradient(0,horizon,0,H);
+    gg.addColorStop(0,rgb(GROUNDLOW)); gg.addColorStop(0.12,rgb(GROUND)); gg.addColorStop(1,rgb(mix(GROUND,[40,40,40],0.6)));
+    ctx.fillStyle=gg; ctx.fillRect(0,horizon,W,H-horizon);
+
+    drawBanks(t,false);
+    figs.sort((a,b)=>(b.z-T)-(a.z-T));
+    drawDust(t,true);          // far dust (behind figures)
+    for(const f of figs) drawFigure(f,t);
+    drawDust(t,false);         // near dust (in front)
+    drawBanks(t,true);
+  }
+
+  /* ---------- loop ---------- */
+  let t0=performance.now(), perfT=0;
+  function frame(now){
+    try{
+    perfT=(now-t0)/1000; const t=perfT;
+    T += (vel + AMBIENT);
+    vel *= 0.93;
+    drawScene(t);
+    // odometer
+    odoV.textContent=(T/200).toFixed(1);
+    // quote after lingering / travelling
+    idleAccum += 0.016;
+    if(T>260 || idleAccum>7) quoteEl.classList.add('show');
+    }catch(err){ console.error('[valley] frame threw:', err&&err.message, err); return; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- input ---------- */
+  function setHint(){ if(!interacted){interacted=true; hintEl.style.opacity='0';} }
+  sceneEl.addEventListener('pointerdown', e=>{ dragging=true; startY=lastY=e.clientY; sceneEl.setPointerCapture(e.pointerId); setHint(); });
+  window.addEventListener('pointermove', e=>{ if(dragging){ const dy=e.clientY-lastY; lastY=e.clientY; vel += -dy*0.06; vel=clamp(vel,-6,14); } });
+  function up(){ dragging=false; }
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  sceneEl.addEventListener('wheel', e=>{ e.preventDefault(); vel += e.deltaY*0.012; vel=clamp(vel,-6,16); setHint(); }, {passive:false});
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    horizon=H*0.5; cxs=W*0.5;
+    build();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  frame(performance.now());
+  window.__advance=function(dist){ T+=dist; frame(performance.now()); };
+})();
+</script>
+</body>
+</html>

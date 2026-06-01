@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Element 9 — Title Reveal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=EB+Garamond:ital@0;1&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink:#0B0E13; --gold:#C8A951; --bright-gold:#E8C766; --cream:#F3E9CE;
+    --ash-bg:#1A1B1D; --ash:#8A8A86; --dust:#C4C4BE; --slate:#2B2D30;
+    --green:#2FB673; --green-glow:rgba(47,182,115,0.55); --red:#7A2E2E;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#05070a; }
+  #scene { position:fixed; inset:0; cursor:pointer; }
+  canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+
+  #grain { position:fixed; inset:-50%; width:200%; height:200%; pointer-events:none;
+    opacity:0.05; mix-blend-mode:overlay; z-index:6;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain 0.6s steps(4) infinite; }
+  @keyframes grain {0%{transform:translate(0,0)}25%{transform:translate(-2%,1.5%)}50%{transform:translate(1.5%,-1%)}75%{transform:translate(-1%,-1.5%)}100%{transform:translate(1%,1%)}}
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:5;
+    background:radial-gradient(ellipse 120% 100% at 50% 44%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.7) 100%); }
+
+  .hud { position:fixed; z-index:8; pointer-events:none; font-family:'Jost',sans-serif; font-weight:300; text-shadow:0 1px 4px rgba(0,0,0,0.5); }
+  #replay { bottom:clamp(22px,5vh,46px); left:50%; transform:translateX(-50%); text-align:center;
+    font-size:11px; letter-spacing:0.36em; text-transform:uppercase; color:rgba(196,196,190,0.4);
+    opacity:0; transition:opacity 1.2s ease; }
+  #replay .g { color:rgba(232,199,102,0.7); }
+</style>
+</head>
+<body>
+  <div id="scene"><canvas id="c"></canvas></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="replay" class="hud">Click to <span class="g">replay</span></div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+  const sceneEl=document.getElementById('scene'); const replayEl=document.getElementById('replay');
+  let W=0,H=0,DPR=1;
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function smooth(e0,e1,x){const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);}
+  function easeOut(t){return 1-Math.pow(1-t,3);}
+  function mix(c1,c2,t){return [Math.round(lerp(c1[0],c2[0],t)),Math.round(lerp(c1[1],c2[1],t)),Math.round(lerp(c1[2],c2[2],t))];}
+  function rgb(c,a){return a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+  let SEED=1; function rnd(){SEED=(SEED*1103515245+12345)&0x7fffffff;return SEED/0x7fffffff;}
+
+  const GREEN=[47,182,115];
+  const C_GOLD=[200,169,81], C_BGOLD=[232,199,102], C_CREAM=[248,236,196], C_DEEP=[120,92,40];
+  const SKY_TOP=[8,11,16], SKY_HZ=[16,28,34], WATER_FAR=[14,24,28], WATER_NEAR=[6,9,13];
+
+  /* ---------- title sampling ---------- */
+  let parts=[], titleY=0, horizon=0, cxs=0, fontPx=0, sub={};
+  function build(){
+    horizon=H*0.62; cxs=W*0.5; titleY=H*0.42;
+    // fit font to width
+    fontPx=Math.min(H*0.16, W*0.115);
+    const txt='SURFACE & ASH';
+    // offscreen
+    const pad=Math.round(fontPx*0.5);
+    const oc=document.createElement('canvas');
+    const oct=oc.getContext('2d');
+    oct.font='700 '+fontPx+'px Cinzel'; oct.letterSpacing=Math.round(fontPx*0.10)+'px';
+    let tw=oct.measureText(txt).width;
+    // rescale if too wide
+    if(tw>W*0.86){ fontPx*=W*0.86/tw; oct.font='700 '+fontPx+'px Cinzel'; oct.letterSpacing=Math.round(fontPx*0.10)+'px'; tw=oct.measureText(txt).width; }
+    const th=fontPx*1.3;
+    oc.width=Math.ceil(tw+pad*2); oc.height=Math.ceil(th+pad*2);
+    const g=oc.getContext('2d');
+    g.font='700 '+fontPx+'px Cinzel'; g.letterSpacing=Math.round(fontPx*0.10)+'px';
+    g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
+    g.fillText(txt, oc.width/2, oc.height/2);
+    const data=g.getImageData(0,0,oc.width,oc.height).data;
+    parts=[]; SEED=2024;
+    const gap=Math.max(3, Math.round(fontPx/26));
+    const cx0=oc.width/2, cy0=oc.height/2;
+    for(let y=0;y<oc.height;y+=gap)for(let x=0;x<oc.width;x+=gap){
+      if(data[(y*oc.width+x)*4+3]>50){
+        const tx=cxs + (x-cx0), ty=titleY + (y-cy0);
+        // start: far out along ray from centre through target
+        const dx=tx-cxs, dy=ty-titleY; const d=Math.hypot(dx,dy)||1;
+        const dist=200+rnd()*640;
+        parts.push({ tx, ty, sx:cxs+dx/d*(d+dist), sy:titleY+dy/d*(d+dist),
+          delay:rnd()*0.9 + (0.5+0.5*(dx/(tw/2)))*0.5, dur:0.7+rnd()*0.5,
+          g:Math.floor(rnd()*3), sz:gap*0.9, tw:rnd()*6.28 });
+      }
+    }
+    // store metrics for solid render
+    sub={ tw, th, fontPx };
+  }
+
+  /* ---------- water + green light ---------- */
+  function pulse(t){ return 0.5+0.5*(0.6*Math.sin(t*0.9)+0.26*Math.sin(t*1.73+1.3)+0.14*Math.sin(t*2.91+0.5)); }
+  function drawWater(t){
+    const sg=ctx.createLinearGradient(0,0,0,horizon); sg.addColorStop(0,rgb(SKY_TOP)); sg.addColorStop(1,rgb(SKY_HZ));
+    ctx.fillStyle=sg; ctx.fillRect(0,0,W,horizon+1);
+    const wg=ctx.createLinearGradient(0,horizon,0,H); wg.addColorStop(0,rgb(WATER_FAR)); wg.addColorStop(0.2,rgb(mix(WATER_FAR,WATER_NEAR,0.5))); wg.addColorStop(1,rgb(WATER_NEAR));
+    ctx.fillStyle=wg; ctx.fillRect(0,horizon,W,H-horizon);
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<16;i++){ const f=i/16; const y=horizon+Math.pow(f,1.7)*(H-horizon);
+      ctx.strokeStyle=rgb([110,140,140],0.04+0.04*(1-f)); ctx.lineWidth=0.7+f; ctx.beginPath();
+      for(let x=-20;x<=W+20;x+=16){ const yy=y+Math.sin(x*0.014+t*(0.2+f*0.5)+i)*((4+f*20)*0.2); if(x===-20)ctx.moveTo(x,yy); else ctx.lineTo(x,yy);} ctx.stroke(); }
+    ctx.restore();
+  }
+  function drawGreen(t, a){
+    if(a<=0.01) return;
+    const p=pulse(t), x=cxs, y=horizon-2;
+    ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=a;
+    // reflection
+    const top=y+4, bottom=H*0.82, len=bottom-top, steps=Math.floor(len/4);
+    for(let i=0;i<steps;i++){ const f=i/steps, yy=top+f*len; const sway=Math.sin(yy*0.05+t*1.2)*(3+f*12); const brk=Math.sin(yy*0.22+t*2)*0.5+0.5; if(brk<0.18+f*0.2) continue;
+      const w=10*(1+f*3.2), al=(0.4*(1-f)+0.05)*(0.7+0.4*p); const gg=ctx.createLinearGradient(x+sway-w,0,x+sway+w,0);
+      gg.addColorStop(0,rgb(GREEN,0)); gg.addColorStop(0.5,rgb(GREEN,al)); gg.addColorStop(1,rgb(GREEN,0)); ctx.fillStyle=gg; ctx.fillRect(x+sway-w,yy,w*2,3.2); }
+    let g=ctx.createRadialGradient(x,y,0,x,y,120+34*p); g.addColorStop(0,'rgba(47,182,115,'+(0.28+0.1*p)+')'); g.addColorStop(0.35,'rgba(47,182,115,0.1)'); g.addColorStop(1,'rgba(47,182,115,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,120+34*p,0,Math.PI*2); ctx.fill();
+    g=ctx.createRadialGradient(x,y,0,x,y,40+10*p); g.addColorStop(0,'rgba(120,230,170,'+(0.8*(0.7+0.3*p))+')'); g.addColorStop(0.5,'rgba(47,182,115,0.4)'); g.addColorStop(1,'rgba(47,182,115,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,40+10*p,0,Math.PI*2); ctx.fill();
+    g=ctx.createRadialGradient(x,y,0,x,y,5+1.5*p); g.addColorStop(0,'rgba(232,255,240,0.98)'); g.addColorStop(0.6,'rgba(150,240,190,0.9)'); g.addColorStop(1,'rgba(47,182,115,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,5+1.5*p,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- sunburst behind title ---------- */
+  function drawSunburst(t, a){
+    if(a<=0.01) return;
+    ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=a;
+    const x=cxs, y=titleY, R=Math.min(W,H)*0.62;
+    const n=48;
+    for(let i=0;i<n;i++){ const ang=(i/n)*Math.PI*2; const big=(i%4===0);
+      const len=R*(0.55+(big?0.45:0.2))*smooth(0,1,a);
+      ctx.strokeStyle=rgb(big?C_BGOLD:C_GOLD, big?0.18:0.09); ctx.lineWidth=big?2.2:1;
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+Math.cos(ang)*len, y+Math.sin(ang)*len*0.8); ctx.stroke(); }
+    // soft central bloom
+    const g=ctx.createRadialGradient(x,y,0,x,y,R*0.5); g.addColorStop(0,rgb(C_GOLD,0.10)); g.addColorStop(1,rgb(C_GOLD,0));
+    ctx.fillStyle=g; ctx.fillRect(x-R,y-R,R*2,R*2);
+    ctx.restore();
+  }
+
+  /* ---------- title ---------- */
+  function drawTitle(t){
+    const assemble=smooth(0.5,3.0,t);
+    const solid=smooth(2.8,3.9,t);
+    // particles (light rays converging)
+    if(solid<1){
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      const cols=[C_GOLD,C_BGOLD,C_CREAM];
+      for(const p of parts){
+        const pp=clamp((t-0.5-p.delay)/p.dur,0,1); const pe=easeOut(pp);
+        const x=lerp(p.sx,p.tx,pe), y=lerp(p.sy,p.ty,pe);
+        const a=(0.5+0.5*pp)*(1-solid);
+        if(a<=0.02) continue;
+        // streak along travel direction (the "ray")
+        const vx=(p.tx-p.sx), vy=(p.ty-p.sy); const vl=Math.hypot(vx,vy)||1;
+        const sl=(1-pe)*46+4;
+        const gx=x - vx/vl*sl, gy=y - vy/vl*sl;
+        const grd=ctx.createLinearGradient(gx,gy,x,y);
+        grd.addColorStop(0,rgb(cols[p.g],0)); grd.addColorStop(1,rgb(cols[p.g],a));
+        ctx.strokeStyle=grd; ctx.lineWidth=Math.max(1,p.sz*0.7); ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(x,y); ctx.stroke();
+        // head glow
+        ctx.fillStyle=rgb(cols[p.g],a*0.9); ctx.beginPath(); ctx.arc(x,y,p.sz*0.5,0,Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    // solid gold-leaf wordmark
+    if(solid>0.01){
+      ctx.save();
+      ctx.globalAlpha=solid;
+      ctx.font='700 '+sub.fontPx+'px Cinzel'; ctx.letterSpacing=Math.round(sub.fontPx*0.10)+'px';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      // glow behind
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      ctx.fillStyle=rgb(C_GOLD,0.18); ctx.shadowColor='rgba(232,199,102,0.6)'; ctx.shadowBlur=30*solid;
+      ctx.fillText('SURFACE & ASH', cxs, titleY); ctx.restore();
+      // gold-leaf gradient fill
+      const tg=ctx.createLinearGradient(0,titleY-sub.fontPx*0.6,0,titleY+sub.fontPx*0.6);
+      tg.addColorStop(0,rgb(C_CREAM)); tg.addColorStop(0.42,rgb(C_BGOLD)); tg.addColorStop(0.6,rgb(C_GOLD)); tg.addColorStop(1,rgb(C_DEEP));
+      ctx.fillStyle=tg; ctx.fillText('SURFACE & ASH', cxs, titleY);
+      // shimmer sweep
+      const sweep=smooth(3.0,4.4,t);
+      if(sweep>0.001 && sweep<1){
+        ctx.save();
+        ctx.globalCompositeOperation='lighter';
+        const sx=lerp(cxs-sub.tw*0.7, cxs+sub.tw*0.7, sweep); const bw=sub.tw*0.18;
+        const sgr=ctx.createLinearGradient(sx-bw,0,sx+bw,0);
+        sgr.addColorStop(0,rgb(C_CREAM,0)); sgr.addColorStop(0.5,rgb([255,250,235],0.5)); sgr.addColorStop(1,rgb(C_CREAM,0));
+        ctx.fillStyle=sgr;
+        // clip to text
+        ctx.fillText('SURFACE & ASH', cxs, titleY); // ensures path metrics; then overlay band over text via source-atop
+        ctx.globalCompositeOperation='source-atop';
+        ctx.fillRect(sx-bw,titleY-sub.fontPx*0.7,bw*2,sub.fontPx*1.4);
+        ctx.restore();
+      }
+      // hairline underline rule (Deco)
+      const ua=smooth(3.6,4.4,t);
+      if(ua>0.01){ ctx.strokeStyle=rgb(C_GOLD,0.5*ua); ctx.lineWidth=1.2;
+        const uy=titleY+sub.fontPx*0.72; ctx.beginPath(); ctx.moveTo(cxs-sub.tw*0.5,uy); ctx.lineTo(cxs+sub.tw*0.5,uy); ctx.stroke();
+        // subtitle
+        ctx.globalAlpha=ua; ctx.font='400 '+(sub.fontPx*0.13)+'px Jost'; ctx.letterSpacing=Math.round(sub.fontPx*0.06)+'px';
+        ctx.fillStyle=rgb(C_CREAM,0.55*ua);
+        ctx.fillText('AN INTERACTIVE READING OF THE GREAT GATSBY', cxs, uy+sub.fontPx*0.28);
+        ctx.letterSpacing='0px';
+      }
+      ctx.restore();
+    }
+  }
+
+  /* ---------- loop ---------- */
+  let t0=performance.now();
+  function frame(now){
+    try{
+    const t=(now-t0)/1000;
+    ctx.clearRect(0,0,W,H);
+    drawWater(t);
+    drawSunburst(t, smooth(0.4,2.6,t)*0.9);
+    drawGreen(t, smooth(0.3,2.2,t));
+    drawTitle(t);
+    if(t>4.6) replayEl.style.opacity='0.85';
+    }catch(err){ console.error('[title] frame threw:', err&&err.message, err); return; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- replay ---------- */
+  function replay(){ t0=performance.now(); replayEl.style.opacity='0'; frame(performance.now()); }
+  sceneEl.addEventListener('pointerdown', replay);
+  sceneEl.addEventListener('wheel', e=>{ e.preventDefault(); replay(); }, {passive:false});
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    build();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  frame(performance.now());
+  window.__seek=function(sec){ t0=performance.now()-sec*1000; frame(performance.now()); };
+})();
+</script>
+</body>
+</html>

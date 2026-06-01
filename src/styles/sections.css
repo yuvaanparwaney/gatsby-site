@@ -1,0 +1,329 @@
+/* ============================================================
+   CANVAS PANEL — the interactive element, kept clean
+   ============================================================ */
+.c-panel {
+  position: relative;
+  width: 100%;
+}
+.c-pin {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--ink);
+}
+.c-hero { height: 100vh; }
+
+.sa-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+/* transparent wheel / pointer interceptor */
+.c-proxy {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  cursor: inherit;
+}
+
+/* soft vignette edge so the canvas dissolves into the dark panels */
+.c-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, var(--ink) 0%, rgba(11,14,19,0) 14%, rgba(11,14,19,0) 86%, var(--ink) 100%);
+}
+
+/* small section number, top-left, well clear of element HUDs */
+.c-num {
+  position: absolute;
+  top: clamp(18px, 3.5vh, 34px);
+  left: clamp(20px, 4vw, 46px);
+  z-index: 30;
+  font-size: 11px;
+  letter-spacing: 0.4em;
+  color: rgba(232, 199, 102, 0.6);
+  pointer-events: none;
+}
+
+/* one-line prompt, bottom-center, fades out after a few seconds */
+.c-hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(26px, 6vh, 54px);
+  transform: translateX(-50%);
+  z-index: 30;
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  color: rgba(196, 196, 190, 0.5);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: c-hint-life 6s ease forwards;
+}
+@keyframes c-hint-life {
+  0%   { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  12%  { opacity: 1; transform: translateX(-50%) translateY(0); }
+  78%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.c-hero-scroll {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(24px, 5vh, 48px);
+  transform: translateX(-50%);
+  z-index: 30;
+  font-size: 11px;
+  letter-spacing: 0.38em;
+  color: rgba(196, 196, 190, 0.46);
+  pointer-events: none;
+  animation: sa-float 2.6s ease-in-out infinite;
+}
+@keyframes sa-float {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50%      { transform: translateX(-50%) translateY(6px); }
+}
+
+.c-careless .c-proxy { pointer-events: none; }
+
+/* ============================================================
+   TEXT PANEL — editorial analysis between the elements
+   ============================================================ */
+.t-panel {
+  position: relative;
+  z-index: 5;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(80px, 16vh, 180px) clamp(24px, 6vw, 80px);
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 30%, var(--ink-2) 0%, var(--ink) 70%);
+}
+.t-inner {
+  width: min(92vw, 40em);
+}
+.t-inner--wide { width: min(92vw, 46em); }
+
+/* section head: number, rule, title */
+.t-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: clamp(26px, 5vh, 48px);
+}
+.t-num {
+  font-size: 12px;
+  letter-spacing: 0.42em;
+  color: rgba(232, 199, 102, 0.78);
+}
+.t-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, rgba(200,169,81,0.5), rgba(200,169,81,0));
+}
+.t-title {
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: clamp(26px, 4.4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: 0.02em;
+  color: var(--cream);
+  flex: 0 1 auto;
+}
+/* keep long title from overflowing the row */
+.t-head { flex-wrap: wrap; }
+.t-head .t-title { flex-basis: 100%; }
+
+/* blockquote */
+.t-blockquote {
+  margin: 0 0 clamp(26px, 4vh, 40px);
+  padding-left: clamp(16px, 2vw, 26px);
+  border-left: 2px solid rgba(200, 169, 81, 0.55);
+}
+.t-blockquote p {
+  font-family: var(--f-body);
+  font-style: italic;
+  font-size: clamp(21px, 2.9vw, 34px);
+  line-height: 1.4;
+  color: var(--champagne);
+  text-indent: -0.4em;
+}
+.t-blockquote cite {
+  display: block;
+  margin-top: 14px;
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  color: rgba(196, 196, 190, 0.5);
+}
+.t-blockquote--final { border-left-color: rgba(47, 182, 115, 0.5); }
+
+/* analysis prose */
+.t-surface, .t-under {
+  font-family: var(--f-body);
+  font-size: clamp(17px, 1.55vw, 21px);
+  line-height: 1.72;
+  color: rgba(243, 233, 206, 0.9);
+  margin-bottom: 1.2em;
+}
+.t-under { color: rgba(196, 196, 190, 0.82); }
+
+/* drop cap on the opening (surface) paragraph */
+.t-surface::first-letter {
+  font-family: var(--f-display);
+  font-weight: 600;
+  float: left;
+  font-size: 3.4em;
+  line-height: 0.84;
+  padding: 0.06em 0.1em 0 0;
+  color: var(--gold);
+}
+
+.t-kernel {
+  font-family: var(--f-body);
+  font-style: italic;
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.45;
+  color: var(--gold-bright);
+  margin-top: 0.5em;
+  padding-top: clamp(18px, 3vh, 28px);
+  border-top: 1px solid rgba(200, 169, 81, 0.16);
+}
+
+/* ============================================================
+   INTRO PANEL
+   ============================================================ */
+.t-intro { text-align: center; }
+.t-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.42em;
+  color: rgba(196, 196, 190, 0.55);
+  margin-bottom: clamp(22px, 5vh, 42px);
+}
+.t-intro-title {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: clamp(44px, 9vw, 104px);
+  letter-spacing: 0.06em;
+  line-height: 1.0;
+  color: var(--cream);
+}
+.t-intro-sub {
+  font-family: var(--f-body);
+  font-style: italic;
+  font-size: clamp(16px, 2vw, 22px);
+  color: rgba(234, 217, 160, 0.78);
+  margin-top: 18px;
+}
+.t-intro-eq {
+  margin: clamp(36px, 7vh, 64px) auto 0;
+  max-width: 36em;
+}
+.t-intro-eq .t-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.4em;
+  color: rgba(200, 169, 81, 0.7);
+  margin-bottom: 12px;
+}
+.t-intro-eq p {
+  font-family: var(--f-body);
+  font-size: clamp(18px, 2.4vw, 27px);
+  line-height: 1.5;
+  color: var(--cream);
+}
+.t-intro-thesis {
+  margin: clamp(30px, 6vh, 52px) auto 0;
+  max-width: 38em;
+  font-family: var(--f-body);
+  font-size: clamp(15px, 1.6vw, 19px);
+  line-height: 1.74;
+  color: rgba(196, 196, 190, 0.82);
+}
+
+/* ============================================================
+   CLOSING PANEL
+   ============================================================ */
+.t-closing .t-blockquote--final p { color: var(--cream); }
+.t-colophon {
+  margin-top: clamp(30px, 5vh, 46px);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: rgba(196, 196, 190, 0.4);
+}
+
+/* ============================================================
+   PROGRESS RAIL
+   ============================================================ */
+.sa-rail {
+  position: fixed;
+  right: clamp(14px, 2.5vw, 28px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+.sa-rail__track {
+  width: var(--rail-w);
+  height: calc(var(--notch-count, 9) * 34px);
+  background: rgba(196, 196, 190, 0.12);
+  border-radius: 2px;
+  position: relative;
+}
+.sa-rail__fill {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  background: var(--gold);
+  border-radius: 2px;
+  transition: height 0.4s var(--ease-drain);
+  height: 0%;
+}
+.sa-notch {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sa-notch__dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(196, 196, 190, 0.36);
+  transition: width 0.3s ease, height 0.3s ease, background 0.3s ease;
+}
+.sa-notch.is-active .sa-notch__dot {
+  width: 7px;
+  height: 7px;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(200, 169, 81, 0.5);
+}
+.sa-notch:hover .sa-notch__dot { background: var(--gold-bright); }
+.sa-notch:focus-visible { outline: 2px solid var(--gold); border-radius: 50%; }
+
+/* ============================================================
+   MOBILE
+   ============================================================ */
+@media (max-width: 640px) {
+  .sa-rail { right: 8px; }
+  .c-hint { font-size: 9px; letter-spacing: 0.26em; }
+  .t-surface::first-letter { font-size: 3em; }
+}

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Element 5 — The Eyes of Doctor T. J. Eckleburg</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=EB+Garamond:ital@0;1&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink:#0B0E13; --gold:#C8A951; --bright-gold:#E8C766; --cream:#F3E9CE;
+    --ash-bg:#1A1B1D; --ash:#8A8A86; --dust:#C4C4BE; --slate:#2B2D30;
+    --green:#2FB673; --green-glow:rgba(47,182,115,0.55); --red:#7A2E2E;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#15161a; }
+  #scene { position:fixed; inset:0; touch-action:none; cursor:crosshair; }
+  canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+
+  #grain { position:fixed; inset:-50%; width:200%; height:200%; pointer-events:none;
+    opacity:0.06; mix-blend-mode:overlay; z-index:6;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain 0.6s steps(4) infinite; }
+  @keyframes grain {0%{transform:translate(0,0)}25%{transform:translate(-2%,1.5%)}50%{transform:translate(1.5%,-1%)}75%{transform:translate(-1%,-1.5%)}100%{transform:translate(1%,1%)}}
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:5;
+    background:radial-gradient(ellipse 120% 100% at 50% 46%, rgba(0,0,0,0) 44%, rgba(0,0,0,0.55) 100%); }
+
+  .hud { position:fixed; z-index:8; pointer-events:none; font-family:'Jost',sans-serif; font-weight:300; text-shadow:0 1px 4px rgba(0,0,0,0.45); }
+  #series { top:clamp(20px,4vh,40px); left:clamp(22px,4vw,48px);
+    font-size:11px; letter-spacing:0.42em; text-transform:uppercase; color:rgba(243,233,206,0.42); }
+  #series b { font-weight:500; color:rgba(232,199,102,0.74); }
+  #status { top:clamp(20px,4vh,40px); right:clamp(22px,4vw,48px); text-align:right;
+    font-size:11px; letter-spacing:0.34em; text-transform:uppercase; color:rgba(196,196,190,0.55); }
+  #quote { bottom:clamp(24px,5vh,48px); left:50%; transform:translateX(-50%); text-align:center;
+    width:min(80vw,640px); font-family:'EB Garamond',serif; font-style:italic; font-size:clamp(16px,2.1vw,23px);
+    color:rgba(196,196,190,0); text-shadow:0 2px 22px rgba(0,0,0,0.7); transition:color 1.2s ease; }
+  #quote.show { color:rgba(196,196,190,0.6); }
+  #hint { bottom:clamp(24px,5vh,48px); left:50%; transform:translateX(-50%); text-align:center;
+    font-size:11px; letter-spacing:0.36em; text-transform:uppercase; color:rgba(196,196,190,0.46); transition:opacity 1s ease; }
+  #hint .g { color:rgba(232,199,102,0.7); }
+</style>
+</head>
+<body>
+  <div id="scene"><canvas id="c"></canvas></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="series" class="hud">Surface &amp; Ash &nbsp;·&nbsp; <b>V</b> &nbsp;·&nbsp; The Eyes of Doctor T. J. Eckleburg</div>
+  <div id="status" class="hud">Watching</div>
+  <div id="quote" class="hud">“they brood on over the solemn dumping ground”</div>
+  <div id="hint" class="hud">Scroll to <span class="g">step back</span></div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+  const sceneEl=document.getElementById('scene');
+  const quoteEl=document.getElementById('quote'); const hintEl=document.getElementById('hint');
+  const statusEl=document.getElementById('status');
+  let W=0,H=0,DPR=1;
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function smooth(e0,e1,x){const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);}
+  function mix(c1,c2,t){return [Math.round(lerp(c1[0],c2[0],t)),Math.round(lerp(c1[1],c2[1],t)),Math.round(lerp(c1[2],c2[2],t))];}
+  function rgb(c,a){return a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+  let SEED=1; function rnd(){SEED=(SEED*1103515245+12345)&0x7fffffff;return SEED/0x7fffffff;}
+
+  /* ---------- world geometry (units) ---------- */
+  const EX=212, EY=0;                 // eye centre offset
+  const EW=176, EH=98;                // eye half sizes (almond)
+  const IR=94, PR=42, SR=152;         // iris, pupil, spectacle rim
+  const PANEL={l:-540,t:-300,r:540,b:360};
+  const FRAME={l:-578,t:-342,r:578,b:402};
+  const GROUNDY=820, WORLDBOT=2200, POSTX=372;
+
+  /* ---------- colours ---------- */
+  const SKY_TOP=[44,46,52], SKY_BOT=[92,92,90];
+  const PANEL_LIVE=[214,200,166], PANEL_DEAD=[150,150,144];
+  const SCLERA_LIVE=[232,226,206], SCLERA_DEAD=[176,178,176];
+  const IRIS_LIVE=[150,116,58], IRIS_DEAD=[120,122,120];
+  const SPEC_LIVE=[202,170,82], SPEC_DEAD=[122,122,118];
+  const INK_LIVE=[42,32,16], INK_DEAD=[96,98,98];
+  const RUST=[120,86,52];
+
+  /* ---------- state ---------- */
+  let target=0, zoom=0, dragging=false, startY=0, startZ=0;
+  let cx=0.5*innerWidth, cy=0.45*innerHeight, interacted=false;
+  let S0=1, S1=0.4;
+  // blink
+  let nextBlink=2.5, blinkT0=-9, blinking=false;
+
+  function camera(){
+    const scale=lerp(S0,S1,smooth(0,1,zoom));
+    const fx=W*0.5, fy=lerp(H*0.5, H*0.40, zoom);
+    return {scale, fx, fy, wfx:0, wfy:-12};
+  }
+  function toWorld(sx,sy,cam){ return { x:(sx-cam.fx)/cam.scale+cam.wfx, y:(sy-cam.fy)/cam.scale+cam.wfy }; }
+
+  /* ---------- eye path ---------- */
+  function eyePath(exx){
+    ctx.beginPath();
+    ctx.moveTo(exx-EW, EY);
+    ctx.quadraticCurveTo(exx, EY-EH*1.4, exx+EW, EY);
+    ctx.quadraticCurveTo(exx, EY+EH*1.15, exx-EW, EY);
+    ctx.closePath();
+  }
+
+  function drawEye(exx, alive, t, cw){
+    // gaze offset toward cursor (a few units)
+    let dx=cw.x-exx, dy=cw.y-EY; const d=Math.hypot(dx,dy)||1;
+    const maxO=30; const m=Math.min(d,260)/260*maxO;
+    const gx=(dx/d)*m*alive, gy=(dy/d)*m*alive*0.7;
+    // micro saccade
+    const sac=alive*2;
+    const ox=gx+Math.sin(t*0.7+exx)*sac, oy=gy+Math.sin(t*0.9+exx*1.3)*sac;
+
+    const sclera=mix(SCLERA_DEAD,SCLERA_LIVE,alive);
+    const iris=mix(IRIS_DEAD,IRIS_LIVE,alive);
+    const ink=mix(INK_DEAD,INK_LIVE,alive);
+
+    ctx.save();
+    // sclera
+    eyePath(exx);
+    const sg=ctx.createRadialGradient(exx-30,EY-30,10, exx,EY,EW);
+    sg.addColorStop(0, rgb(mix(sclera,[255,255,250],0.25)));
+    sg.addColorStop(0.7, rgb(sclera));
+    sg.addColorStop(1, rgb(mix(sclera,ink,0.45)));
+    ctx.fillStyle=sg; ctx.fill();
+
+    // clip to eye for iris/pupil
+    ctx.save(); eyePath(exx); ctx.clip();
+    // soft socket shadow top
+    const shg=ctx.createLinearGradient(0,EY-EH,0,EY+EH);
+    shg.addColorStop(0, rgb(ink,0.32*alive+0.12)); shg.addColorStop(0.4,'rgba(0,0,0,0)');
+    ctx.fillStyle=shg; ctx.fillRect(exx-EW,EY-EH,EW*2,EH*2);
+
+    // iris
+    const icx=exx+ox, icy=EY+oy;
+    const ig=ctx.createRadialGradient(icx,icy,PR*0.6, icx,icy,IR);
+    ig.addColorStop(0, rgb(mix(iris,[20,16,8],0.2)));
+    ig.addColorStop(0.5, rgb(iris));
+    ig.addColorStop(0.85, rgb(mix(iris,[60,46,22],0.5)));
+    ig.addColorStop(1, rgb(mix(iris,ink,0.7)));
+    ctx.fillStyle=ig; ctx.beginPath(); ctx.arc(icx,icy,IR,0,Math.PI*2); ctx.fill();
+    // striations
+    ctx.strokeStyle=rgb(mix(iris,[30,24,12],0.5), 0.4); ctx.lineWidth=1.4;
+    for(let i=0;i<40;i++){ const a=i/40*Math.PI*2+exx;
+      ctx.beginPath(); ctx.moveTo(icx+Math.cos(a)*PR, icy+Math.sin(a)*PR);
+      ctx.lineTo(icx+Math.cos(a)*IR*(0.78+0.18*Math.sin(i*3)), icy+Math.sin(a)*IR*(0.78+0.18*Math.sin(i*3))); ctx.stroke(); }
+    // limbal ring
+    ctx.strokeStyle=rgb(mix(iris,ink,0.7),0.8); ctx.lineWidth=5;
+    ctx.beginPath(); ctx.arc(icx,icy,IR-2,0,Math.PI*2); ctx.stroke();
+    // pupil
+    ctx.fillStyle=rgb(mix([30,30,32],[8,6,4],alive)); ctx.beginPath(); ctx.arc(icx,icy,PR,0,Math.PI*2); ctx.fill();
+    // catchlight (glassy) — alive
+    if(alive>0.02){
+      const hx=icx-IR*0.34 - gx*0.3, hy=icy-IR*0.42 - gy*0.3;
+      const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,IR*0.42);
+      hg.addColorStop(0,'rgba(255,255,252,'+(0.92*alive)+')'); hg.addColorStop(1,'rgba(255,255,252,0)');
+      ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,IR*0.42,0,Math.PI*2); ctx.fill();
+      // tiny sharp glint
+      ctx.fillStyle='rgba(255,255,255,'+(0.9*alive)+')'; ctx.beginPath(); ctx.arc(hx+6,hy+4,3.2,0,Math.PI*2); ctx.fill();
+      // secondary lower glassy sheen
+      const lg=ctx.createRadialGradient(icx+IR*0.3,icy+IR*0.5,0,icx+IR*0.3,icy+IR*0.5,IR*0.6);
+      lg.addColorStop(0,'rgba(255,250,235,'+(0.12*alive)+')'); lg.addColorStop(1,'rgba(255,250,235,0)');
+      ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(icx+IR*0.3,icy+IR*0.5,IR*0.6,0,Math.PI*2); ctx.fill();
+    }
+
+    // blink lid
+    if(blinking){
+      const prog=clamp((perfT-blinkT0)/0.42,0,1);
+      const cov=Math.sin(prog*Math.PI); // 0..1..0
+      const lidY=EY-EH*1.3 + cov*(EH*2.5);
+      const lc=mix(PANEL_DEAD,PANEL_LIVE,alive);
+      ctx.fillStyle=rgb(lc);
+      ctx.beginPath(); ctx.moveTo(exx-EW-4, EY-EH*1.5); ctx.lineTo(exx+EW+4,EY-EH*1.5);
+      ctx.lineTo(exx+EW+4, lidY); ctx.quadraticCurveTo(exx, lidY+26, exx-EW-4, lidY); ctx.closePath(); ctx.fill();
+      // lid crease
+      ctx.strokeStyle=rgb(ink,0.5); ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(exx-EW,lidY); ctx.quadraticCurveTo(exx,lidY+24,exx+EW,lidY); ctx.stroke();
+    }
+    ctx.restore(); // unclip
+
+    // upper lid lash line
+    ctx.strokeStyle=rgb(ink,0.85); ctx.lineWidth=7;
+    ctx.beginPath(); ctx.moveTo(exx-EW,EY); ctx.quadraticCurveTo(exx,EY-EH*1.4,exx+EW,EY); ctx.stroke();
+    // lower lid faint
+    ctx.strokeStyle=rgb(ink,0.4); ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(exx-EW,EY); ctx.quadraticCurveTo(exx,EY+EH*1.1,exx+EW,EY); ctx.stroke();
+    // brow
+    ctx.strokeStyle=rgb(ink,0.5); ctx.lineWidth=9;
+    ctx.beginPath(); ctx.moveTo(exx-EW*0.9,EY-EH*1.5); ctx.quadraticCurveTo(exx,EY-EH*2.0,exx+EW*0.9,EY-EH*1.45); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSpectacles(alive, zoom){
+    const spec=mix(SPEC_DEAD,SPEC_LIVE,alive);
+    const th=22;
+    ctx.lineCap='round';
+    for(const s of [-1,1]){
+      const exx=s*EX;
+      // rim
+      const rg=ctx.createLinearGradient(exx-SR,-SR,exx+SR,SR);
+      rg.addColorStop(0, rgb(mix(spec,[40,30,12],0.4))); rg.addColorStop(0.5, rgb(mix(spec,[255,236,170],0.3*alive)));
+      rg.addColorStop(1, rgb(mix(spec,[40,30,12],0.3)));
+      ctx.strokeStyle=rg; ctx.lineWidth=th;
+      ctx.beginPath(); ctx.arc(exx,EY,SR,0,Math.PI*2); ctx.stroke();
+      // inner thin line
+      ctx.strokeStyle=rgb(mix(spec,[20,16,8],0.5),0.7); ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(exx,EY,SR-th*0.5,0,Math.PI*2); ctx.stroke();
+      // temple arm outward
+      ctx.strokeStyle=rg; ctx.lineWidth=th*0.7;
+      ctx.beginPath(); ctx.moveTo(exx+s*SR, EY-10); ctx.lineTo(exx+s*(SR+120), EY-40); ctx.stroke();
+      // rust spots when weathered
+      const wz=smooth(0.25,0.75,zoom);
+      if(wz>0.02){ SEED=(s>0?31:57);
+        for(let i=0;i<8;i++){ const a=rnd()*6.28; const rr=SR+(rnd()-0.5)*th;
+          ctx.fillStyle=rgb(RUST, 0.5*wz);
+          ctx.beginPath(); ctx.arc(exx+Math.cos(a)*rr, EY+Math.sin(a)*rr, 3+rnd()*5,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+    // bridge over the nonexistent nose
+    const spec2=ctx.createLinearGradient(-EX,0,EX,0);
+    spec2.addColorStop(0,rgb(mix(spec,[40,30,12],0.3))); spec2.addColorStop(0.5,rgb(spec)); spec2.addColorStop(1,rgb(mix(spec,[40,30,12],0.3)));
+    ctx.strokeStyle=spec2; ctx.lineWidth=th*0.9;
+    ctx.beginPath(); ctx.moveTo(-EX+SR*0.7, EY-SR*0.5);
+    ctx.quadraticCurveTo(0, EY-SR*0.15, EX-SR*0.7, EY-SR*0.5); ctx.stroke();
+  }
+
+  function drawCaption(zoom){
+    const a=smooth(0.18,0.55,zoom);
+    if(a<=0.01) return;
+    const ink=mix(INK_DEAD,INK_LIVE,1-smooth(0.2,0.7,zoom));
+    ctx.save();
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle=rgb(ink, 0.8*a);
+    ctx.font='600 72px Cinzel'; ctx.letterSpacing='10px';
+    ctx.fillText('T·J·ECKLEBURG', 0, 196);
+    ctx.font='500 30px Jost'; ctx.letterSpacing='26px';
+    ctx.fillStyle=rgb(ink,0.6*a);
+    ctx.fillText('OCULIST', 0, 268);
+    ctx.letterSpacing='0px';
+    ctx.restore();
+  }
+
+  function drawWeathering(zoom){
+    const wz=smooth(0.18,0.78,zoom);
+    if(wz<=0.01) return;
+    ctx.save();
+    // clip to panel
+    ctx.beginPath(); ctx.rect(PANEL.l,PANEL.t,PANEL.r-PANEL.l,PANEL.b-PANEL.t); ctx.clip();
+    // water stains
+    SEED=88;
+    for(let i=0;i<6;i++){ const x=lerp(PANEL.l,PANEL.r,rnd()), y=lerp(PANEL.t,PANEL.b,rnd()), r=80+rnd()*180;
+      const g=ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,rgb([70,66,58],0.0)); g.addColorStop(0.7,rgb([70,66,58],0.16*wz)); g.addColorStop(1,rgb([50,46,40],0));
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
+    // vertical rain/rust streaks
+    SEED=12;
+    for(let i=0;i<26;i++){ const x=lerp(PANEL.l,PANEL.r,rnd()); const h=60+rnd()*260; const y=PANEL.t+rnd()*120;
+      const g=ctx.createLinearGradient(0,y,0,y+h); g.addColorStop(0,rgb([60,54,46],0.18*wz)); g.addColorStop(1,rgb([60,54,46],0));
+      ctx.fillStyle=g; ctx.fillRect(x,y,1.5+rnd()*2,h); }
+    // cracks
+    ctx.strokeStyle=rgb([40,38,34],0.5*wz); ctx.lineWidth=1.4; SEED=5;
+    for(let i=0;i<5;i++){ let x=lerp(PANEL.l,PANEL.r,rnd()), y=PANEL.t+rnd()*40; ctx.beginPath(); ctx.moveTo(x,y);
+      for(let k=0;k<6;k++){ x+=(rnd()-0.5)*120; y+=40+rnd()*60; ctx.lineTo(x,y);} ctx.stroke(); }
+    // peeling paper: torn strips revealing darker backing, biased to edges
+    function peel(px,py,pw,ph,dir){
+      SEED=Math.round(px*7+py*3)+11;
+      // exposed backing with a jagged torn lower edge
+      ctx.fillStyle=rgb([58,52,45],0.5*wz);
+      ctx.beginPath();
+      ctx.moveTo(px,py); ctx.lineTo(px+pw,py);
+      let yy=py+ph;
+      ctx.lineTo(px+pw, yy);
+      const steps=7;
+      for(let k=steps;k>=0;k--){ const fx=px+pw*k/steps; const fy=py+ph + (rnd()-0.5)*ph*0.5*dir; ctx.lineTo(fx, fy); }
+      ctx.closePath(); ctx.fill();
+      // curled lighter highlight along torn edge
+      ctx.strokeStyle=rgb([200,192,172],0.5*wz); ctx.lineWidth=3;
+      ctx.beginPath();
+      for(let k=0;k<=steps;k++){ const fx=px+pw*k/steps; const fy=py+ph + (rnd()-0.5)*ph*0.5*dir;
+        if(k===0) ctx.moveTo(fx,fy); else ctx.lineTo(fx,fy); }
+      ctx.stroke();
+    }
+    peel(PANEL.l+30, PANEL.t, 230, 90, 1);
+    peel(PANEL.r-300, PANEL.t, 250, 70, 1);
+    peel(PANEL.l+10, PANEL.b-150, 170, 120, -1);
+    ctx.restore();
+  }
+
+  function drawScene(t){
+    const cam=camera();
+    const cw=toWorld(cx,cy,cam);
+    const alive=1-smooth(0.0,0.5,zoom);
+
+    // sky (screen space)
+    const sg=ctx.createLinearGradient(0,0,0,H);
+    sg.addColorStop(0, rgb(SKY_TOP)); sg.addColorStop(1, rgb(SKY_BOT));
+    ctx.fillStyle=sg; ctx.fillRect(0,0,W,H);
+
+    ctx.save();
+    ctx.translate(cam.fx,cam.fy); ctx.scale(cam.scale,cam.scale); ctx.translate(-cam.wfx,-cam.wfy);
+
+    // ground / valley of ashes
+    const gg=ctx.createLinearGradient(0,GROUNDY,0,WORLDBOT);
+    gg.addColorStop(0, rgb([86,84,80])); gg.addColorStop(0.1, rgb([70,68,64])); gg.addColorStop(1, rgb([40,40,38]));
+    ctx.fillStyle=gg; ctx.fillRect(-4000,GROUNDY,8000,WORLDBOT-GROUNDY);
+    // distant smokestacks (valley)
+    const dz=smooth(0.45,0.9,zoom);
+    if(dz>0.02){ ctx.save(); ctx.globalAlpha=dz;
+      for(const sx of [-900,-720,760,1020]){ ctx.fillStyle=rgb([60,60,58]); ctx.fillRect(sx, GROUNDY-120, 36, 120);
+        const sm=ctx.createLinearGradient(0,GROUNDY-260,0,GROUNDY-120); sm.addColorStop(0,'rgba(120,120,116,0)'); sm.addColorStop(1,'rgba(120,120,116,0.4)');
+        ctx.fillStyle=sm; ctx.fillRect(sx-6,GROUNDY-260,48,140); }
+      ctx.restore(); }
+
+    // posts
+    ctx.fillStyle=rgb([58,52,44]);
+    ctx.fillRect(-POSTX-13, FRAME.b-20, 26, GROUNDY-FRAME.b+20);
+    ctx.fillRect( POSTX-13, FRAME.b-20, 26, GROUNDY-FRAME.b+20);
+    // cross brace
+    ctx.strokeStyle=rgb([58,52,44]); ctx.lineWidth=16;
+    ctx.beginPath(); ctx.moveTo(-POSTX, FRAME.b+160); ctx.lineTo(POSTX, FRAME.b+260); ctx.stroke();
+
+    // frame backing (rusted)
+    const fz=smooth(0.15,0.7,zoom);
+    ctx.fillStyle=rgb(mix([96,92,84],[78,60,44],fz));
+    ctx.fillRect(FRAME.l,FRAME.t,FRAME.r-FRAME.l,FRAME.b-FRAME.t);
+    // rust streaks on frame
+    if(fz>0.02){ SEED=71; for(let i=0;i<30;i++){ const x=lerp(FRAME.l,FRAME.r,rnd());
+      ctx.fillStyle=rgb(RUST,0.3*fz); ctx.fillRect(x, FRAME.t+rnd()*30, 2, 20+rnd()*120); } }
+
+    // panel
+    ctx.fillStyle=rgb(mix(PANEL_LIVE,PANEL_DEAD, smooth(0.1,0.7,zoom)));
+    ctx.fillRect(PANEL.l,PANEL.t,PANEL.r-PANEL.l,PANEL.b-PANEL.t);
+
+    // art
+    drawSpectacles(alive, zoom);
+    drawEye(-EX, alive, t, cw);
+    drawEye( EX, alive, t, cw);
+    drawCaption(zoom);
+    drawWeathering(zoom);
+
+    // torn-off corner (missing, shows backing/sky)
+    const tz=smooth(0.4,0.85,zoom);
+    if(tz>0.02){ ctx.save(); ctx.globalAlpha=tz;
+      ctx.fillStyle=rgb([70,56,42]);
+      ctx.beginPath(); ctx.moveTo(PANEL.r,PANEL.t); ctx.lineTo(PANEL.r-180,PANEL.t);
+      ctx.quadraticCurveTo(PANEL.r-60,PANEL.t+90,PANEL.r,PANEL.t+150); ctx.closePath(); ctx.fill();
+      ctx.restore(); }
+
+    // frame inner border highlight
+    ctx.strokeStyle=rgb([30,26,20],0.6); ctx.lineWidth=6;
+    ctx.strokeRect(PANEL.l,PANEL.t,PANEL.r-PANEL.l,PANEL.b-PANEL.t);
+
+    ctx.restore();
+
+    // overall cool wash as it dies
+    if(zoom>0.02){ ctx.fillStyle=rgb([60,64,70], 0.10*smooth(0,1,zoom)); ctx.fillRect(0,0,W,H); }
+  }
+
+  /* ---------- loop ---------- */
+  let startT=performance.now(), perfT=0;
+  function frame(now){
+    if(W<10||H<10||S0<=0){ requestAnimationFrame(frame); return; }
+    try{
+    perfT=(now-startT)/1000; const t=perfT;
+    zoom += (target-zoom)*0.08;
+    const alive=1-smooth(0.0,0.5,zoom);
+    // blink scheduling
+    if(!blinking && alive>0.35 && t>nextBlink){ blinking=true; blinkT0=t; }
+    if(blinking && t-blinkT0>0.42){ blinking=false; nextBlink=t+3.5+Math.random()*5.5; }
+    drawScene(t);
+    // hud
+    statusEl.textContent = zoom<0.25?'Watching' : zoom<0.6?'\u2014' : 'Oculist · Closed';
+    if(zoom>0.55) quoteEl.classList.add('show'); else quoteEl.classList.remove('show');
+    }catch(err){ console.error('[eyes] frame threw:', err&&err.message, err); requestAnimationFrame(frame); return; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- input ---------- */
+  function setHint(){ if(!interacted){interacted=true; hintEl.style.opacity='0';} }
+  window.addEventListener('pointermove', e=>{ cx=e.clientX; cy=e.clientY;
+    if(dragging){ target=clamp(startZ + (e.clientY-startY)/(H*0.9),0,1); } });
+  sceneEl.addEventListener('pointerdown', e=>{ dragging=true; startY=e.clientY; startZ=target; sceneEl.setPointerCapture(e.pointerId); setHint(); });
+  function up(){ dragging=false; }
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  sceneEl.addEventListener('wheel', e=>{ e.preventDefault(); target=clamp(target+e.deltaY*0.0010,0,1); setHint(); }, {passive:false});
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    // S0: eyes+rims fill ~0.92 width
+    const eyeSpan=(EX+SR+40)*2;
+    S0=Math.min(0.95*W/eyeSpan, 0.95*H/(SR*2.4));
+    // S1: whole scene fits
+    const sceneW=(FRAME.r-FRAME.l)+260, sceneH=(GROUNDY-FRAME.t)+200;
+    S1=Math.min(0.86*W/sceneW, 0.86*H/sceneH);
+    if(cx===undefined){ cx=W*0.5; cy=H*0.45; }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  frame(performance.now());
+  window.__setZoom=function(z){ target=z; zoom=z; frame(performance.now()); };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+:root {
+  --ink: #0B0E13;
+  --ink-2: #12161F;
+  --gold: #C8A951;
+  --gold-bright: #E8C766;
+  --champagne: #EAD9A0;
+  --cream: #F3E9CE;
+  --ash-bg: #1A1B1D;
+  --ash: #8A8A86;
+  --ash-pale: #C4C4BE;
+  --slate: #2B2D30;
+  --green: #2FB673;
+  --green-glow: rgba(47, 182, 115, 0.55);
+  --deep-red: #7A2E2E;
+  --ease-drain: cubic-bezier(.4, 0, .2, 1);
+
+  --f-display: 'Cinzel', Georgia, serif;
+  --f-body: 'EB Garamond', 'Times New Roman', serif;
+  --f-label: 'Jost', 'Helvetica Neue', sans-serif;
+
+  --rail-w: 3px;
+  --vignette: radial-gradient(ellipse 120% 100% at 50% 46%,
+      rgba(0,0,0,0) 38%, rgba(0,0,0,0.72) 100%);
+}

@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Element 1 — The Receding Green Light</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=EB+Garamond:ital@0;1&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink:#0B0E13; --gold:#C8A951; --bright-gold:#E8C766; --cream:#F3E9CE;
+    --ash-bg:#1A1B1D; --ash:#8A8A86; --dust:#C4C4BE; --slate:#2B2D30;
+    --green:#2FB673; --green-glow:rgba(47,182,115,0.55); --red:#7A2E2E;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05070a;
+    cursor: default;
+  }
+
+  #scene {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    cursor: grab;
+  }
+  #scene.reaching { cursor: grabbing; }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ---- animated film grain ---- */
+  #grain {
+    position: fixed;
+    inset: -50%;
+    width: 200%;
+    height: 200%;
+    pointer-events: none;
+    opacity: 0.055;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 0.6s steps(4) infinite;
+    z-index: 6;
+  }
+  @keyframes grain {
+    0%   { transform: translate(0,0); }
+    25%  { transform: translate(-2%,1.5%); }
+    50%  { transform: translate(1.5%,-1%); }
+    75%  { transform: translate(-1%,-1.5%); }
+    100% { transform: translate(1%,1%); }
+  }
+
+  /* ---- vignette that tightens toward ash ---- */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: radial-gradient(ellipse 120% 100% at 50% 46%,
+        rgba(0,0,0,0) 34%,
+        rgba(0,0,0,0.45) 78%,
+        rgba(0,0,0,0.92) 100%);
+    transition: none;
+  }
+
+  /* ---- HUD ---- */
+  .hud {
+    position: fixed;
+    z-index: 7;
+    pointer-events: none;
+    color: var(--dust);
+    font-family: 'Jost', sans-serif;
+    font-weight: 300;
+  }
+
+  #series {
+    top: clamp(20px, 4vh, 40px);
+    left: clamp(22px, 4vw, 48px);
+    font-size: 11px;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: rgba(196,196,190,0.40);
+  }
+  #series b {
+    font-weight: 500;
+    color: rgba(232,199,102,0.62);
+    letter-spacing: 0.42em;
+  }
+
+  #readout {
+    bottom: clamp(20px, 4vh, 40px);
+    left: clamp(22px, 4vw, 48px);
+    font-size: 11px;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    line-height: 2.2;
+  }
+  #readout .row { display: flex; gap: 14px; align-items: baseline; }
+  #readout .k { color: rgba(196,196,190,0.34); min-width: 86px; }
+  #readout .v {
+    font-variant-numeric: tabular-nums;
+    color: rgba(196,196,190,0.78);
+    letter-spacing: 0.18em;
+  }
+  #readout .v.fixed { color: rgba(232,199,102,0.74); }
+  #readout .note {
+    margin-top: 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.32em;
+    color: rgba(196,196,190,0.24);
+  }
+
+  #quote {
+    bottom: clamp(74px, 13vh, 130px);
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    width: min(80vw, 640px);
+    font-family: 'EB Garamond', serif;
+    font-style: italic;
+    font-size: clamp(17px, 2.3vw, 25px);
+    line-height: 1.5;
+    color: rgba(243,233,206,0.0);
+    text-shadow: 0 2px 24px rgba(0,0,0,0.6);
+    transition: color 1.4s ease;
+    letter-spacing: 0.01em;
+  }
+  #quote.show { color: rgba(243,233,206,0.74); }
+  #quote .cite {
+    display: block;
+    margin-top: 12px;
+    font-family: 'Jost', sans-serif;
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 0.36em;
+    text-transform: uppercase;
+    color: rgba(196,196,190,0.34);
+  }
+
+  #hint {
+    bottom: clamp(20px, 4vh, 40px);
+    right: clamp(22px, 4vw, 48px);
+    text-align: right;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: rgba(196,196,190,0.42);
+    transition: opacity 1.1s ease;
+  }
+  #hint .reach-word { color: rgba(47,182,115,0.62); }
+  #hint.hide { opacity: 0; }
+</style>
+</head>
+<body>
+  <div id="scene">
+    <canvas id="c"></canvas>
+  </div>
+
+  <div id="vignette"></div>
+  <div id="grain"></div>
+
+  <div id="series" class="hud">Surface &amp; Ash &nbsp;·&nbsp; <b>I</b> &nbsp;·&nbsp; The Receding Green Light</div>
+
+  <div id="readout" class="hud">
+    <div class="row"><span class="k">Reach</span><span class="v" id="vReach">000%</span></div>
+    <div class="row"><span class="k">Distance</span><span class="v fixed" id="vDist">1.000&nbsp;NM</span></div>
+    <div class="note">distance to light · unchanged</div>
+  </div>
+
+  <div id="quote" class="hud">
+    “a single green light, minute and far away”
+    <span class="cite">reach &mdash; and it recedes</span>
+  </div>
+
+  <div id="hint" class="hud">Drag upward &nbsp;·&nbsp; <span class="reach-word">reach</span> for the light</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const sceneEl = document.getElementById('scene');
+  const vignetteEl = document.getElementById('vignette');
+  const quoteEl = document.getElementById('quote');
+  const hintEl = document.getElementById('hint');
+  const vReach = document.getElementById('vReach');
+
+  let W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------- palettes (rgb) ---------- */
+  // surface (warm night) -> ash (cold grey)
+  const PAL = {
+    skyTop:   { s: [13, 18, 26],  a: [24, 25, 28] },
+    skyHorz:  { s: [30, 56, 62],  a: [52, 54, 58] },
+    waterFar: { s: [24, 44, 50],  a: [46, 48, 52] },
+    waterNear:{ s: [9, 14, 20],   a: [18, 19, 21] },
+    shimmer:  { s: [150, 185, 185], a: [160, 162, 166] }
+  };
+  const GREEN = [47, 182, 115];
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mix(c1, c2, t) {
+    return [
+      Math.round(lerp(c1[0], c2[0], t)),
+      Math.round(lerp(c1[1], c2[1], t)),
+      Math.round(lerp(c1[2], c2[2], t))
+    ];
+  }
+  function rgb(c, a) {
+    return a === undefined
+      ? 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'
+      : 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  }
+  function tone(token, ash) { return mix(PAL[token].s, PAL[token].a, ash); }
+
+  /* ---------- interaction state ---------- */
+  let pull = 0;          // target reach 0..1 (raw input)
+  let reach = 0;         // smoothed, what we render
+  let dragging = false;
+  let dragStartY = 0;
+  let dragStartPull = 0;
+  let pointerX = 0.5;    // 0..1 for parallax
+  let pointerY = 0.5;
+  let hasInteracted = false;
+  let quoteShown = false;
+
+  function markInteracted() {
+    if (!hasInteracted) {
+      hasInteracted = true;
+      hintEl.classList.add('hide');
+    }
+  }
+
+  sceneEl.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    dragStartY = e.clientY;
+    dragStartPull = pull;
+    sceneEl.classList.add('reaching');
+    sceneEl.setPointerCapture(e.pointerId);
+    markInteracted();
+  });
+
+  window.addEventListener('pointermove', function (e) {
+    pointerX = e.clientX / W;
+    pointerY = e.clientY / H;
+    if (dragging) {
+      const dy = (dragStartY - e.clientY) / (H * 0.55); // up = positive
+      pull = Math.max(0, Math.min(1, dragStartPull + dy));
+    }
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    sceneEl.classList.remove('reaching');
+    try { sceneEl.releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  sceneEl.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    pull = Math.max(0, Math.min(1, pull + e.deltaY * 0.0009));
+    markInteracted();
+  }, { passive: false });
+
+  /* ---------- irregular, almost-alive pulse ---------- */
+  function pulse(t) {
+    const v = 0.60 * Math.sin(t * 0.9)
+            + 0.26 * Math.sin(t * 1.73 + 1.3)
+            + 0.14 * Math.sin(t * 2.91 + 0.5);
+    return 0.5 + 0.5 * v; // 0..1
+  }
+
+  /* ---------- scene geometry ---------- */
+  function geo() {
+    const horizonY = H * 0.42;
+    const lightX = W * 0.5 + (pointerX - 0.5) * 18; // gentle parallax
+    // light recedes slightly toward the horizon as you reach + shrinks
+    const lightY = horizonY - 4 - reach * (H * 0.045);
+    const lightScale = 1 - 0.46 * reach;
+    // the reaching arm rises with reach; never closes the gap
+    const fingertipY = H * 0.97 - reach * (H * 0.36);
+    return { horizonY, lightX, lightY, lightScale, fingertipY };
+  }
+
+  /* ---------- draw helpers ---------- */
+  function drawSky(g, ash) {
+    const grd = ctx.createLinearGradient(0, 0, 0, g.horizonY);
+    grd.addColorStop(0, rgb(tone('skyTop', ash)));
+    grd.addColorStop(0.72, rgb(mix(tone('skyTop', ash), tone('skyHorz', ash), 0.55)));
+    grd.addColorStop(1, rgb(tone('skyHorz', ash)));
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, g.horizonY + 1);
+
+    // faint gold horizon bloom — dies in ash
+    const goldA = 0.16 * (1 - ash);
+    if (goldA > 0.002) {
+      const gg = ctx.createLinearGradient(0, g.horizonY - H * 0.16, 0, g.horizonY);
+      gg.addColorStop(0, 'rgba(200,169,81,0)');
+      gg.addColorStop(1, 'rgba(232,199,102,' + goldA + ')');
+      ctx.fillStyle = gg;
+      ctx.fillRect(0, g.horizonY - H * 0.16, W, H * 0.16);
+    }
+  }
+
+  function drawWater(g, ash) {
+    const grd = ctx.createLinearGradient(0, g.horizonY, 0, H);
+    grd.addColorStop(0, rgb(tone('waterFar', ash)));
+    grd.addColorStop(0.18, rgb(mix(tone('waterFar', ash), tone('waterNear', ash), 0.5)));
+    grd.addColorStop(1, rgb(tone('waterNear', ash)));
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, g.horizonY, W, H - g.horizonY);
+  }
+
+  // faint caustic shimmer lines drifting on the water (parallax layers)
+  function drawShimmer(g, ash, t) {
+    const col = tone('shimmer', ash);
+    const waterH = H - g.horizonY;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const rows = 26;
+    for (let i = 0; i < rows; i++) {
+      const f = i / rows;                  // 0 near horizon -> 1 near bottom
+      const y = g.horizonY + Math.pow(f, 1.7) * waterH;
+      const depth = 1 - f;                 // brighter near horizon
+      const speed = 0.18 + f * 0.5;
+      const amp = 6 + f * 26;
+      const baseA = (0.035 + 0.04 * depth) * (1 - 0.4 * ash);
+      ctx.strokeStyle = rgb(col, baseA);
+      ctx.lineWidth = 0.7 + f * 1.2;
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 14) {
+        const yy = y
+          + Math.sin(x * 0.015 + t * speed + i * 1.7) * (amp * 0.20)
+          + Math.sin(x * 0.006 - t * speed * 0.7 + i) * (amp * 0.16)
+          + Math.sin(x * 0.031 + t * speed * 1.3 + i * 0.6) * (amp * 0.06);
+        if (x === -20) ctx.moveTo(x, yy);
+        else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // the green reflection: stretches and breaks as you reach
+  function drawReflection(g, t) {
+    const top = g.lightY + 4;
+    const bottom = H * 0.80;
+    const len = bottom - top;
+    if (len <= 0) return;
+    const coreW = (10 + 4) * g.lightScale;
+    const p = pulse(t);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const steps = Math.floor(len / 4);
+    for (let i = 0; i < steps; i++) {
+      const f = i / steps;                 // 0 top -> 1 bottom
+      const y = top + f * len;
+      // horizontal displacement grows downward and with reach -> stretch
+      const sway = Math.sin(y * 0.05 + t * 1.2) * (3 + f * 10) * (1 + reach * 1.6)
+                 + Math.sin(y * 0.13 - t * 0.8) * (2 + f * 6) * (1 + reach);
+      // breaks: gaps that widen with reach + depth
+      const breakN = Math.sin(y * 0.22 + t * 2.0) * 0.5 + 0.5;
+      const breakThresh = 0.12 + reach * 0.42 + f * 0.18;
+      if (breakN < breakThresh) continue;
+      const w = coreW * (1 + f * (3.5 + reach * 3));
+      const a = (0.42 * (1 - f) + 0.05) * (0.7 + 0.4 * p);
+      const grd = ctx.createLinearGradient(g.lightX + sway - w, 0, g.lightX + sway + w, 0);
+      grd.addColorStop(0, rgb(GREEN, 0));
+      grd.addColorStop(0.5, rgb(GREEN, a));
+      grd.addColorStop(1, rgb(GREEN, 0));
+      ctx.fillStyle = grd;
+      ctx.fillRect(g.lightX + sway - w, y, w * 2, 3.2);
+    }
+    ctx.restore();
+  }
+
+  // volumetric green light + irregular bloom (never cools)
+  function drawLight(g, t) {
+    const p = pulse(t);
+    const s = g.lightScale;
+    const x = g.lightX, y = g.lightY;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // outer volumetric halo
+    const haloR = (150 + 40 * p) * s;
+    let grd = ctx.createRadialGradient(x, y, 0, x, y, haloR);
+    grd.addColorStop(0, 'rgba(47,182,115,' + (0.30 + 0.10 * p) + ')');
+    grd.addColorStop(0.35, 'rgba(47,182,115,0.12)');
+    grd.addColorStop(1, 'rgba(47,182,115,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(x, y, haloR, 0, Math.PI * 2); ctx.fill();
+
+    // mid bloom
+    const midR = (46 + 12 * p) * s;
+    grd = ctx.createRadialGradient(x, y, 0, x, y, midR);
+    grd.addColorStop(0, 'rgba(120,230,170,' + (0.85 * (0.7 + 0.3 * p)) + ')');
+    grd.addColorStop(0.5, 'rgba(47,182,115,0.45)');
+    grd.addColorStop(1, 'rgba(47,182,115,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(x, y, midR, 0, Math.PI * 2); ctx.fill();
+
+    // bright core
+    const coreR = (5.5 + 1.6 * p) * s;
+    grd = ctx.createRadialGradient(x, y, 0, x, y, coreR);
+    grd.addColorStop(0, 'rgba(232,255,240,0.98)');
+    grd.addColorStop(0.6, 'rgba(150,240,190,0.9)');
+    grd.addColorStop(1, 'rgba(47,182,115,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(x, y, coreR, 0, Math.PI * 2); ctx.fill();
+
+    ctx.restore();
+  }
+
+  // faint reaching arm silhouette — emerges as you reach, lit on the rim by the green
+  function drawArm(g) {
+    if (reach < 0.015) return;
+    const baseX = W * 0.5 + (pointerX - 0.5) * 26;
+    const tipX = g.lightX + (baseX - g.lightX) * 0.18; // hand drifts toward light
+    const tipY = g.fingertipY;
+    const baseY = H + 8;
+    const armAlpha = Math.min(1, reach * 1.25);
+
+    // control points for a slim, slightly curved limb
+    const midX = baseX + (tipX - baseX) * 0.5 - 18;
+    const midY = (baseY + tipY) * 0.5;
+    const wristX = baseX + (tipX - baseX) * 0.82;
+    const wristY = tipY + (baseY - tipY) * 0.14;
+
+    function limbPath() {
+      ctx.beginPath();
+      // right edge up
+      ctx.moveTo(baseX + 42, baseY);
+      ctx.bezierCurveTo(baseX + 30, midY + 40, midX + 16, midY, wristX + 9, wristY);
+      // across wrist toward fingertip
+      ctx.quadraticCurveTo(tipX + 9, tipY + 22, tipX + 2, tipY);
+      // fingertip cap
+      ctx.quadraticCurveTo(tipX - 3, tipY - 5, tipX - 8, tipY + 2);
+      // left edge down
+      ctx.quadraticCurveTo(tipX - 12, tipY + 20, wristX - 11, wristY + 2);
+      ctx.bezierCurveTo(midX - 18, midY, baseX - 34, midY + 44, baseX - 46, baseY);
+      ctx.closePath();
+    }
+
+    ctx.save();
+    // body of the arm (faint dark silhouette)
+    limbPath();
+    const bodyGrd = ctx.createLinearGradient(0, tipY, 0, baseY);
+    bodyGrd.addColorStop(0, 'rgba(2,4,6,' + (0.62 * armAlpha) + ')');
+    bodyGrd.addColorStop(1, 'rgba(2,4,6,' + (0.9 * armAlpha) + ')');
+    ctx.fillStyle = bodyGrd;
+    ctx.fill();
+
+    // green rim light on the side facing the light
+    ctx.save();
+    limbPath();
+    ctx.clip();
+    const rimGrd = ctx.createLinearGradient(tipX - 30, tipY - 20, tipX + 30, tipY + 60);
+    rimGrd.addColorStop(0, 'rgba(47,182,115,' + (0.30 * armAlpha) + ')');
+    rimGrd.addColorStop(0.4, 'rgba(47,182,115,0)');
+    ctx.fillStyle = rimGrd;
+    ctx.fillRect(tipX - 60, tipY - 40, 140, 200);
+    ctx.restore();
+
+    // a soft suggestion of light catching the very fingertip
+    const ft = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 16);
+    ft.addColorStop(0, 'rgba(150,240,190,' + (0.22 * armAlpha) + ')');
+    ft.addColorStop(1, 'rgba(47,182,115,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = ft;
+    ctx.beginPath(); ctx.arc(tipX, tipY, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- main loop ---------- */
+  let startT = performance.now();
+  function frame(now) {
+    try {
+    const t = (now - startT) / 1000;
+
+    // ease reach toward pull; slow decay when not actively dragging
+    if (!dragging) {
+      pull *= 0.9925; // the dream slowly returns
+      if (pull < 0.0008) pull = 0;
+    }
+    reach += (pull - reach) * 0.055; // slow, expensive easing
+
+    const ash = Math.min(1, Math.pow(reach, 1.08));
+    const g = geo();
+
+    ctx.clearRect(0, 0, W, H);
+    drawSky(g, ash);
+    drawWater(g, ash);
+    drawShimmer(g, ash, t);
+    drawReflection(g, t);
+    drawLight(g, t);
+    drawArm(g);
+
+    // vignette tightens toward ash
+    const vig = 0.0 + ash;
+    vignetteEl.style.background =
+      'radial-gradient(ellipse ' + (120 - vig * 32) + '% ' + (100 - vig * 24) + '% at 50% 46%,' +
+      'rgba(0,0,0,0) ' + (34 - vig * 16) + '%,' +
+      'rgba(0,0,0,' + (0.45 + vig * 0.25) + ') ' + (78 - vig * 10) + '%,' +
+      'rgba(0,0,0,' + (0.92) + ') 100%)';
+
+    // readout — reach climbs, distance never moves
+    vReach.textContent = String(Math.round(reach * 100)).padStart(3, '0') + '%';
+
+    // reveal the quote once they have reached a little
+    if (!quoteShown && reach > 0.12) {
+      quoteShown = true;
+      quoteEl.classList.add('show');
+    }
+    } catch (err) {
+      console.error('[gl] frame threw:', err && err.message, err);
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+  frame(performance.now()); // synchronous first paint (rAF self-schedules from inside)
+
+  // debug hook: drive reach + repaint one frame (for offline screenshots; harmless in prod)
+  window.__setReach = function (r, time) {
+    pull = r; reach = r;
+    frame((time || 0) + performance.now());
+  };
+
+  // gentle auto-hint: if no interaction after a while, breathe the hint
+  setTimeout(function () {
+    if (!hasInteracted) hintEl.style.opacity = '0.85';
+  }, 400);
+})();
+</script>
+</body>
+</html>

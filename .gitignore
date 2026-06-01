@@ -1,0 +1,11 @@
+# Editor / tooling config
+.vscode/
+.idea/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log

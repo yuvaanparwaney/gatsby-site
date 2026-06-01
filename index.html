@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Surface &amp; Ash — The Great Gatsby and the Illusion of the American Dream</title>
+  <meta name="description" content="An interactive reading of The Great Gatsby. Nine visual elements reveal the dream's gold surface and the ash underneath." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="src/styles/tokens.css" />
+  <link rel="stylesheet" href="src/styles/base.css" />
+  <link rel="stylesheet" href="src/styles/sections.css" />
+
+  <!-- CDN libraries (pinned versions) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+  <!-- Lenis imported as ES module directly in main.js -->
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to main content</a>
+
+  <!-- Grain + vignette overlays (match the elements' aesthetic) -->
+  <div id="grain"    aria-hidden="true"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <!-- App container — sections injected here by main.js -->
+  <main id="app" class="sa-app"></main>
+
+  <!-- Main module (loads after CDN scripts via defer ordering) -->
+  <script>
+    // Wait for deferred CDN scripts then load our module
+    window.addEventListener('load', () => {
+      const s = document.createElement('script');
+      s.type = 'module';
+      s.src  = 'src/main.js';
+      document.head.appendChild(s);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Element 7 — Crowd to Grave</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=EB+Garamond:ital@0;1&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink:#0B0E13; --gold:#C8A951; --bright-gold:#E8C766; --cream:#F3E9CE;
+    --ash-bg:#1A1B1D; --ash:#8A8A86; --dust:#C4C4BE; --slate:#2B2D30;
+    --green:#2FB673; --green-glow:rgba(47,182,115,0.55); --red:#7A2E2E;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#0a0806; }
+  #scene { position:fixed; inset:0; touch-action:none; cursor:ew-resize; }
+  canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+
+  #grain { position:fixed; inset:-50%; width:200%; height:200%; pointer-events:none;
+    opacity:0.05; mix-blend-mode:overlay; z-index:6;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain 0.6s steps(4) infinite; }
+  @keyframes grain {0%{transform:translate(0,0)}25%{transform:translate(-2%,1.5%)}50%{transform:translate(1.5%,-1%)}75%{transform:translate(-1%,-1.5%)}100%{transform:translate(1%,1%)}}
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:5;
+    background:radial-gradient(ellipse 130% 110% at 50% 40%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.6) 100%); }
+
+  .hud { position:fixed; z-index:8; pointer-events:none; font-family:'Jost',sans-serif; font-weight:300; text-shadow:0 1px 4px rgba(0,0,0,0.45); }
+  #series { top:clamp(20px,4vh,40px); left:clamp(22px,4vw,48px);
+    font-size:11px; letter-spacing:0.42em; text-transform:uppercase; color:rgba(243,233,206,0.42); }
+  #series b { font-weight:500; color:rgba(232,199,102,0.74); }
+  #count { top:clamp(20px,4vh,40px); right:clamp(22px,4vw,48px); text-align:right; }
+  #count .v { font-variant-numeric:tabular-nums; font-size:20px; letter-spacing:0.12em; color:rgba(196,196,190,0.78); }
+  #count .l { font-size:9.5px; letter-spacing:0.32em; text-transform:uppercase; color:rgba(196,196,190,0.36); margin-top:3px; }
+
+  #scrubWrap { position:fixed; z-index:9; left:50%; transform:translateX(-50%); bottom:clamp(26px,5vh,52px);
+    width:min(62vw,720px); font-family:'Jost',sans-serif; pointer-events:auto; cursor:pointer; }
+  #scrubLabels { display:flex; justify-content:space-between; margin-bottom:11px; font-size:10px;
+    letter-spacing:0.34em; text-transform:uppercase; color:rgba(196,196,190,0.5); }
+  #scrubLabels .right { color:rgba(150,156,162,0.55); }
+  #track { position:relative; height:2px; background:rgba(243,233,206,0.16); }
+  #fill { position:absolute; left:0; top:0; height:100%; width:0%; background:linear-gradient(90deg, rgba(232,199,102,0.8), rgba(120,124,128,0.5)); }
+  #handle { position:absolute; top:50%; left:0%; width:12px; height:12px; transform:translate(-50%,-50%) rotate(45deg);
+    background:var(--bright-gold); box-shadow:0 0 16px rgba(232,199,102,0.6); transition:background .4s ease, box-shadow .4s ease; }
+  #scrubHint { text-align:center; margin-top:13px; font-size:10px; letter-spacing:0.36em; text-transform:uppercase; color:rgba(196,196,190,0.4); transition:opacity 1s ease; }
+  #quote { position:fixed; z-index:8; bottom:clamp(96px,15vh,150px); left:50%; transform:translateX(-50%);
+    width:min(76vw,600px); text-align:center; pointer-events:none; font-family:'EB Garamond',serif; font-style:italic;
+    font-size:clamp(16px,2.1vw,23px); color:rgba(196,196,190,0); text-shadow:0 2px 22px rgba(0,0,0,0.7); transition:color 1.2s ease; }
+  #quote.show { color:rgba(196,196,190,0.62); }
+</style>
+</head>
+<body>
+  <div id="scene"><canvas id="c"></canvas></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="series" class="hud">Surface &amp; Ash &nbsp;·&nbsp; <b>VII</b> &nbsp;·&nbsp; Crowd to Grave</div>
+  <div id="count" class="hud"><div class="v" id="countV">guests &nbsp;&mdash;</div><div class="l" id="countL">the whole bright crowd</div></div>
+  <div id="quote">“nobody came”</div>
+  <div id="scrubWrap">
+    <div id="scrubLabels"><span>The Party</span><span class="right">The Funeral</span></div>
+    <div id="track"><div id="fill"></div><div id="handle"></div></div>
+    <div id="scrubHint">Drag &mdash; watch them leave</div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+  const sceneEl=document.getElementById('scene');
+  const fillEl=document.getElementById('fill'); const handleEl=document.getElementById('handle');
+  const hintEl=document.getElementById('scrubHint'); const quoteEl=document.getElementById('quote');
+  const countV=document.getElementById('countV'); const countL=document.getElementById('countL');
+  let W=0,H=0,DPR=1;
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function smooth(e0,e1,x){const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);}
+  function mix(c1,c2,t){return [Math.round(lerp(c1[0],c2[0],t)),Math.round(lerp(c1[1],c2[1],t)),Math.round(lerp(c1[2],c2[2],t))];}
+  function rgb(c,a){return a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+  let SEED=1; function rnd(){SEED=(SEED*1103515245+12345)&0x7fffffff;return SEED/0x7fffffff;}
+
+  /* palettes */
+  const PARTY_SKY=[34,24,14], PARTY_SKY2=[60,42,20], PARTY_GROUND=[26,19,11], PARTY_GROUNDHI=[120,92,40];
+  const FUN_SKY=[40,43,49], FUN_SKY2=[64,67,73], FUN_GROUND=[36,38,42], FUN_GROUNDHI=[70,74,80];
+  const FIG_PARTY=[20,14,9], FIG_FUN=[18,19,22];
+  const C_GOLD=[232,199,102];
+
+  /* ---------- figures ---------- */
+  let figs=[], groundY=0, graveX=0, NG=24, NM=4;
+  function basePose(){ // dancing pose set (rhymes with Element 2)
+    return [
+      {aL:-2.4,fL:-2.0,aR:-0.7,fR:-0.3,lL:1.3,sL:1.5,lR:1.9,sR:1.7,lean:0.2},
+      {aL:-2.1,fL:-2.5,aR:-2.6,fR:-2.9,lL:1.5,sL:1.6,lR:1.7,sR:1.6,lean:0},
+      {aL:-0.6,fL:-0.2,aR:-2.5,fR:-2.2,lL:1.2,sL:1.7,lR:2.0,sR:1.5,lean:-0.2},
+      {aL:-2.8,fL:-2.9,aR:-0.4,fR:0.1,lL:1.6,sL:1.5,lR:1.5,sR:1.6,lean:0.15},
+      {aL:-1.9,fL:-1.4,aR:-1.2,fR:-0.8,lL:1.35,sL:1.65,lR:1.85,sR:1.55,lean:-0.15}
+    ];
+  }
+  const STAND={aL:1.45,fL:1.5,aR:1.7,fR:1.65,lL:1.55,sL:1.57,lR:1.59,sR:1.57,lean:0};
+
+  function build(){
+    groundY=H*0.82; graveX=W*0.52;
+    SEED=303; figs=[];
+    const poses=basePose();
+    NG = W<760?16:24; NM=4;
+    // mourner target positions flanking the graveside (centre kept clear for the stone)
+    const mourners=[];
+    const moff=[-0.085,-0.045,0.045,0.085];
+    for(let m=0;m<NM;m++){ mourners.push(graveX + moff[m]*W); }
+    for(let i=0;i<NG;i++){
+      const isM = i>=NG-NM;
+      const t=i/(NG-1);
+      const x=W*(0.10+0.80*t)+(rnd()-0.5)*W*0.03;
+      const h=H*(0.20+rnd()*0.05);
+      const dir = x < W*0.5 ? -1 : 1;
+      const dissolve = !isM && (i%5===2);
+      figs.push({
+        x0:x, x:x, h, pose:poses[i%poses.length], seed:rnd()*6.28,
+        role: isM?'mourner':(dissolve?'dissolve':'leave'),
+        dir, order: isM?1.1: (0.05 + (i/(NG-NM))*0.72 + (rnd()-0.5)*0.06),
+        mTarget: isM? mourners[i-(NG-NM)] : 0,
+        umbrella: isM && (i%2===0),
+        walkPhase: rnd()*6.28, pts:null
+      });
+    }
+    // pre-sample silhouettes for dissolvers
+    for(const f of figs){ if(f.role==='dissolve') f.pts=sampleFig(f.h, f.pose, f.seed); }
+  }
+
+  /* silhouette → particle sampling (for dissolvers) */
+  function poseAngles(p, t, seed){ return p; }
+  function drawFigPath(g, cx, footY, h, P){
+    const headR=h*0.085, shoulderY=footY-h*0.74, hipY=footY-h*0.44, headCY=footY-h*0.87;
+    const X=cx+(P.lean||0)*h*0.06;
+    g.lineJoin='round'; g.lineCap='round';
+    g.beginPath(); g.moveTo(X-h*0.075,shoulderY); g.lineTo(X+h*0.075,shoulderY); g.lineTo(X+h*0.055,hipY); g.lineTo(X-h*0.055,hipY); g.closePath(); g.fill();
+    g.fillRect(X-h*0.022,headCY,h*0.044,shoulderY-headCY);
+    g.beginPath(); g.arc(X,headCY,headR,0,Math.PI*2); g.fill();
+    const sL={x:X-h*0.075,y:shoulderY+h*0.01}, sR={x:X+h*0.075,y:shoulderY+h*0.01};
+    g.lineWidth=h*0.05;
+    g.beginPath(); g.moveTo(sL.x,sL.y); g.lineTo(sL.x+Math.cos(P.aL)*h*0.18,sL.y+Math.sin(P.aL)*h*0.18);
+    g.lineTo(sL.x+Math.cos(P.aL)*h*0.18+Math.cos(P.fL)*h*0.16,sL.y+Math.sin(P.aL)*h*0.18+Math.sin(P.fL)*h*0.16); g.stroke();
+    g.beginPath(); g.moveTo(sR.x,sR.y); g.lineTo(sR.x+Math.cos(P.aR)*h*0.18,sR.y+Math.sin(P.aR)*h*0.18);
+    g.lineTo(sR.x+Math.cos(P.aR)*h*0.18+Math.cos(P.fR)*h*0.16,sR.y+Math.sin(P.aR)*h*0.18+Math.sin(P.fR)*h*0.16); g.stroke();
+    const hL={x:X-h*0.04,y:hipY}, hR={x:X+h*0.04,y:hipY};
+    g.lineWidth=h*0.06;
+    g.beginPath(); g.moveTo(hL.x,hL.y); g.lineTo(hL.x+Math.cos(P.lL)*h*0.22,hL.y+Math.sin(P.lL)*h*0.22);
+    g.lineTo(hL.x+Math.cos(P.lL)*h*0.22+Math.cos(P.sL)*h*0.2,footY); g.stroke();
+    g.beginPath(); g.moveTo(hR.x,hR.y); g.lineTo(hR.x+Math.cos(P.lR)*h*0.22,hR.y+Math.sin(P.lR)*h*0.22);
+    g.lineTo(hR.x+Math.cos(P.lR)*h*0.22+Math.cos(P.sR)*h*0.2,footY); g.stroke();
+  }
+  function sampleFig(h, P, seed){
+    const w=Math.round(h*0.6), hh=Math.round(h*1.02);
+    const off=document.createElement('canvas'); off.width=w; off.height=hh;
+    const g=off.getContext('2d'); g.fillStyle='#000'; g.strokeStyle='#000';
+    drawFigPath(g, w/2, hh-1, h, P);
+    const data=g.getImageData(0,0,w,hh).data; const pts=[]; const gap=Math.max(2,Math.round(h/56));
+    SEED=Math.round(seed*1000)+1;
+    for(let y=0;y<hh;y+=gap)for(let x=0;x<w;x+=gap){ if(data[(y*w+x)*4+3]>40){
+      pts.push({dx:x-w/2, dy:y-hh, span:24+rnd()*54, delay:(rnd()-0.3)*40, fallMul:0.6+rnd()*0.8, driftX:(rnd()-0.5)*80, sz:gap*0.9, wob:rnd()*6.28}); } }
+    return pts;
+  }
+
+  /* live pose: dancing sway for party, settle to STAND for mourners */
+  function livePose(f, t, prog){
+    const P=Object.assign({}, f.pose);
+    if(f.role==='mourner'){
+      const settle=smooth(0.32,0.62,prog);
+      const sway=Math.sin(t*1.2+f.seed)*0.12*(1-settle);
+      for(const k of ['aL','fL','aR','fR','lL','sL','lR','sR','lean']) P[k]=lerp(f.pose[k], STAND[k], settle);
+      P.aL+=sway; P.aR-=sway;
+      return P;
+    }
+    // dancing animation
+    const amp=0.18*(1-smooth(0,f.order,prog));
+    P.aL+=Math.sin(t*2.4+f.seed)*amp; P.aR+=Math.cos(t*2.1+f.seed)*amp;
+    P.lean+=Math.sin(t*1.3+f.seed)*0.06;
+    return P;
+  }
+
+  function drawSolidFig(cx, footY, h, P, col, alpha, walk){
+    ctx.save(); ctx.globalAlpha=alpha; ctx.fillStyle=rgb(col); ctx.strokeStyle=rgb(col);
+    if(walk!==undefined){ // override legs with walking gait
+      P=Object.assign({},P); const sw=Math.sin(walk)*0.5;
+      P.lL=1.4+sw; P.sL=1.6+sw*0.5; P.lR=1.6-sw; P.sR=1.5-sw*0.4; P.aL=2.6; P.fL=2.7; P.aR=2.5; P.fR=2.4;
+    }
+    drawFigPath(ctx, cx, footY, h, P);
+    ctx.restore();
+  }
+
+  function drawUmbrella(cx, topY, r, col, alpha){
+    if(alpha<=0.01) return;
+    ctx.save(); ctx.globalAlpha=alpha; ctx.fillStyle=rgb(col); ctx.strokeStyle=rgb(col);
+    // canopy
+    ctx.beginPath(); ctx.moveTo(cx-r, topY);
+    const scal=5; for(let i=0;i<scal;i++){ const x1=cx-r+(2*r)*i/scal, x2=cx-r+(2*r)*(i+1)/scal;
+      ctx.quadraticCurveTo((x1+x2)/2, topY+r*0.16, x2, topY); }
+    ctx.lineTo(cx+r, topY); ctx.quadraticCurveTo(cx, topY-r*0.8, cx-r, topY); ctx.closePath(); ctx.fill();
+    // spike
+    ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx, topY-r*0.8); ctx.lineTo(cx, topY-r*0.95); ctx.stroke();
+    // handle
+    ctx.lineWidth=Math.max(2,r*0.06); ctx.beginPath(); ctx.moveTo(cx, topY+r*0.02); ctx.lineTo(cx, topY+r*1.5); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGrave(prog){
+    const a=smooth(0.5,0.82,prog); if(a<=0.01) return;
+    const x=graveX, y=groundY, h=H*0.15, w=H*0.062;
+    ctx.save(); ctx.globalAlpha=a;
+    // mound
+    ctx.fillStyle=rgb(mix(FUN_GROUND,[20,21,23],0.4));
+    ctx.beginPath(); ctx.moveTo(x-w*1.6,y); ctx.quadraticCurveTo(x,y-h*0.28,x+w*1.6,y); ctx.closePath(); ctx.fill();
+    // headstone
+    const hx=x, top=y-h;
+    ctx.fillStyle=rgb([58,60,64]);
+    ctx.beginPath(); ctx.moveTo(hx-w/2,y); ctx.lineTo(hx-w/2,top+w*0.5);
+    ctx.quadraticCurveTo(hx-w/2,top,hx,top); ctx.quadraticCurveTo(hx+w/2,top,hx+w/2,top+w*0.5); ctx.lineTo(hx+w/2,y); ctx.closePath(); ctx.fill();
+    // faint cross
+    ctx.strokeStyle=rgb([40,42,46]); ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(hx,top+w*0.35); ctx.lineTo(hx,top+w*0.95); ctx.moveTo(hx-w*0.18,top+w*0.55); ctx.lineTo(hx+w*0.18,top+w*0.55); ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ---------- rain ---------- */
+  let drops=[];
+  function buildRain(){ drops=[]; SEED=55; const N=460;
+    for(let i=0;i<N;i++) drops.push({x:rnd()*W*1.2-W*0.1, y:rnd()*H, len:10+rnd()*22, spd:520+rnd()*420, off:rnd()}); }
+  function drawRain(t, prog){
+    const inten=smooth(0.12,0.7,prog); if(inten<=0.01) return;
+    const K=Math.floor(drops.length*inten);
+    ctx.save(); ctx.strokeStyle=rgb([180,184,190], 0.20*inten); ctx.lineWidth=1.1; ctx.beginPath();
+    const wind=12;
+    for(let i=0;i<K;i++){ const d=drops[i];
+      let y=(d.y + t*d.spd) % (H+40); 
+      const x=(d.x + y*wind/H*4) % (W+40);
+      ctx.moveTo(x,y); ctx.lineTo(x-wind*0.5, y+d.len);
+    }
+    ctx.stroke(); ctx.restore();
+    // splashes on ground
+    ctx.save(); ctx.strokeStyle=rgb([170,174,180],0.12*inten); ctx.lineWidth=1; SEED=7;
+    for(let i=0;i<Math.floor(60*inten);i++){ const x=rnd()*W; const sy=groundY+rnd()*(H-groundY)*0.5;
+      const ph=(t*2+i)%1; ctx.beginPath(); ctx.arc(x,sy,2+ph*6,Math.PI*1.1,Math.PI*1.9); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  /* ---------- state ---------- */
+  let target=0, prog=0, dragging=false, dragMode=null, startX=0, startProg=0;
+  let interacted=false;
+  function setHint(){ if(!interacted){interacted=true; hintEl.style.opacity='0';} }
+
+  /* ---------- scene ---------- */
+  function drawScene(t){
+    const sky1=mix(PARTY_SKY,FUN_SKY,prog), sky2=mix(PARTY_SKY2,FUN_SKY2,prog);
+    const gr=mix(PARTY_GROUND,FUN_GROUND,prog), grHi=mix(PARTY_GROUNDHI,FUN_GROUNDHI,prog);
+    // sky
+    const sg=ctx.createLinearGradient(0,0,0,groundY);
+    sg.addColorStop(0,rgb(sky1)); sg.addColorStop(1,rgb(sky2));
+    ctx.fillStyle=sg; ctx.fillRect(0,0,W,groundY+1);
+    // party glow (warm, fades)
+    const glow=1-smooth(0,0.5,prog);
+    if(glow>0.02){ ctx.save(); ctx.globalCompositeOperation='lighter';
+      const gg=ctx.createRadialGradient(W*0.5,groundY*0.2,0,W*0.5,groundY*0.2,W*0.6);
+      gg.addColorStop(0,rgb([255,220,150],0.22*glow)); gg.addColorStop(1,rgb(C_GOLD,0));
+      ctx.fillStyle=gg; ctx.fillRect(0,0,W,groundY); ctx.restore(); }
+    // ground
+    const fg=ctx.createLinearGradient(0,groundY,0,H);
+    fg.addColorStop(0,rgb(mix(gr,grHi,0.5))); fg.addColorStop(0.12,rgb(gr)); fg.addColorStop(1,rgb(mix(gr,sky1,0.4)));
+    ctx.fillStyle=fg; ctx.fillRect(0,groundY,W,H-groundY);
+    // wet sheen on ground at funeral
+    const wet=smooth(0.4,0.9,prog);
+    if(wet>0.02){ ctx.save(); ctx.globalCompositeOperation='lighter';
+      const wg=ctx.createLinearGradient(0,groundY,0,H); wg.addColorStop(0,rgb([120,126,134],0.0)); wg.addColorStop(1,rgb([120,126,134],0.10*wet));
+      ctx.fillStyle=wg; ctx.fillRect(0,groundY,W,H-groundY); ctx.restore(); }
+
+    drawGrave(prog);
+
+    const figCol=mix(FIG_PARTY,FIG_FUN,prog);
+    // draw figures
+    for(const f of figs){
+      if(f.role==='leave'){
+        const tl=clamp((prog-f.order)/0.12,0,1);
+        if(tl>=1) continue;
+        const a=1-smooth(0.55,1,tl);
+        const x=f.x0 + f.dir*Math.pow(tl,1.4)*(W*0.7);
+        const P=livePose(f,t,prog);
+        const walk = tl>0 ? (t*9 + f.walkPhase) : undefined;
+        drawSolidFig(x, groundY, f.h, P, figCol, a, walk);
+      } else if(f.role==='dissolve'){
+        const td=clamp((prog-f.order)/0.14,0,1);
+        if(td<=0){ drawSolidFig(f.x0, groundY, f.h, livePose(f,t,prog), figCol, 1); }
+        else { // ash particles
+          ctx.save();
+          for(const p of f.pts){
+            const dd=clamp((td - p.delay*0.001 - 0)*1,0,1);
+            const e=td*td;
+            const x=f.x0+p.dx + p.driftX*td + Math.sin(t*2+p.wob)*5*td;
+            const y=groundY+p.dy + e*(H-groundY+60)*p.fallMul;
+            const a=(1-smooth(0.6,1,td));
+            if(a<=0.02) continue;
+            ctx.fillStyle=rgb(mix(figCol,[150,150,146],clamp(td*1.5,0,1)), a);
+            ctx.fillRect(x,y,p.sz*(1-0.3*td),p.sz*(1-0.3*td));
+          }
+          ctx.restore();
+        }
+      } else { // mourner
+        const settle=smooth(0.32,0.62,prog);
+        const x=lerp(f.x0, f.mTarget, settle);
+        const P=livePose(f,t,prog);
+        drawSolidFig(x, groundY, f.h, P, figCol, 1);
+        if(f.umbrella){ const ua=smooth(0.55,0.78,prog); drawUmbrella(x, groundY-f.h*1.02, f.h*0.42, mix(FIG_PARTY,FIG_FUN,prog), ua); }
+      }
+    }
+
+    drawRain(t, prog);
+
+    // cool overlay
+    if(prog>0.02){ ctx.fillStyle=rgb([60,66,74],0.12*prog); ctx.fillRect(0,0,W,H); }
+  }
+
+  /* ---------- loop ---------- */
+  let t0=performance.now();
+  function frame(now){
+    try{
+    const t=(now-t0)/1000;
+    prog += (target-prog)*0.12;
+    drawScene(t);
+    // count remaining guests
+    let remaining=0; for(const f of figs){
+      if(f.role==='mourner') remaining++;
+      else if(f.role==='leave'){ if((prog-f.order)/0.12 < 1) remaining++; }
+      else { if((prog-f.order)/0.14 < 0.8) remaining++; }
+    }
+    countV.textContent='guests · '+remaining;
+    countL.textContent = prog<0.2?'the whole bright crowd' : prog<0.85?'leaving, one by one' : 'almost no one';
+    fillEl.style.width=(prog*100)+'%'; handleEl.style.left=(prog*100)+'%';
+    if(prog>0.5){ handleEl.style.background='#9aa0a6'; handleEl.style.boxShadow='0 0 10px rgba(154,160,166,0.4)'; }
+    else { handleEl.style.background=''; handleEl.style.boxShadow=''; }
+    if(prog>0.8) quoteEl.classList.add('show'); else quoteEl.classList.remove('show');
+    }catch(err){ console.error('[crowd] frame threw:', err&&err.message, err); return; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- input ---------- */
+  const scrubWrap=document.getElementById('scrubWrap'); const track=document.getElementById('track');
+  function progFromX(clientX){ const r=track.getBoundingClientRect(); return clamp((clientX-r.left)/r.width,0,1); }
+  scrubWrap.addEventListener('pointerdown', e=>{ dragging=true; dragMode='abs'; scrubWrap.setPointerCapture(e.pointerId); target=progFromX(e.clientX); setHint(); });
+  sceneEl.addEventListener('pointerdown', e=>{ dragging=true; dragMode='rel'; startX=e.clientX; startProg=target; sceneEl.setPointerCapture(e.pointerId); setHint(); });
+  window.addEventListener('pointermove', e=>{ if(!dragging) return; if(dragMode==='abs') target=progFromX(e.clientX); else target=clamp(startProg+(e.clientX-startX)/(W*0.8),0,1); });
+  function up(){ dragging=false; dragMode=null; }
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  sceneEl.addEventListener('wheel', e=>{ e.preventDefault(); target=clamp(target+e.deltaY*0.0011,0,1); setHint(); }, {passive:false});
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    build(); buildRain();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  frame(performance.now());
+  window.__setProg=function(p){ target=p; prog=p; frame(performance.now()); };
+})();
+</script>
+</body>
+</html>
