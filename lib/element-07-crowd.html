@@ -49,6 +49,7 @@
     font-size:clamp(16px,2.1vw,23px); color:rgba(196,196,190,0); text-shadow:0 2px 22px rgba(0,0,0,0.7); transition:color 1.2s ease; }
   #quote.show { color:rgba(196,196,190,0.62); }
 </style>
+<script>(function(){var r=window.requestAnimationFrame.bind(window),p=null,f=false;window.requestAnimationFrame=function(c){if(f){p=c;return 0;}return r(c);};window.__pause=function(){f=true;};window.__resume=function(){if(!f)return;f=false;if(p){var c=p;p=null;r(c);}};})();</script>
 </head>
 <body>
   <div id="scene"><canvas id="c"></canvas></div>

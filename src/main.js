@@ -220,15 +220,20 @@ function driveScrub(panel, data) {
 function driveGaze(panel) {
   const proxy  = panel.querySelector('.c-proxy');
   const iframe = panel.querySelector('.sa-frame');
+  let lastX = 0, lastY = 0, ticking = false;
   proxy.addEventListener('pointermove', (e) => {
-    const r = iframe.getBoundingClientRect();
-    try {
-      iframe.contentWindow?.dispatchEvent(new PointerEvent('pointermove', {
-        clientX: e.clientX - r.left,
-        clientY: e.clientY - r.top,
-        bubbles: true,
-      }));
-    } catch (err) {}
+    lastX = e.clientX; lastY = e.clientY;
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const r = iframe.getBoundingClientRect();
+      try {
+        iframe.contentWindow?.dispatchEvent(new PointerEvent('pointermove', {
+          clientX: lastX - r.left, clientY: lastY - r.top, bubbles: true,
+        }));
+      } catch (err) {}
+      ticking = false;
+    });
   });
 }
 
@@ -320,18 +325,21 @@ function revealTextPanel(panel) {
   gsap.set(targets, { y: 26, opacity: 0 });
 
   let done = false;
+  let st;
   const reveal = () => {
     if (done) return;
     done = true;
-    gsap.to(targets, { y: 0, opacity: 1, duration: 1.0, stagger: 0.12, ease: 'power3.out' });
+    gsap.to(targets, {
+      y: 0, opacity: 1, duration: 1.0, stagger: 0.12, ease: 'power3.out',
+      onComplete: () => { st?.kill(); st = null; },
+    });
   };
 
-  ScrollTrigger.create({
+  st = ScrollTrigger.create({
     trigger: panel,
     start: 'top 80%',
     onEnter: reveal,
     onEnterBack: reveal,
-    // if the panel is already in view on load / after a resize refresh, reveal now
     onRefresh: (self) => { if (self.isActive) reveal(); },
   });
 }
@@ -392,9 +400,8 @@ function init() {
 
   ScrollTrigger.refresh();
 
-  // Load each iframe once when it comes within 150% of the viewport.
-  // Never unload — avoids the re-parse/re-init cost when scrolling back.
-  const iframeObserver = new IntersectionObserver((entries) => {
+  // Load iframe once when panel enters within 2 viewports.
+  const loadObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (!entry.isIntersecting) return;
       const iframe = entry.target.querySelector('.sa-frame');
@@ -402,11 +409,27 @@ function init() {
         iframe.src = iframe.dataset.src;
         delete iframe.dataset.src;
       }
-      iframeObserver.unobserve(entry.target);
+      loadObserver.unobserve(entry.target);
     });
-  }, { rootMargin: '150% 0px' });
+  }, { rootMargin: '200% 0px' });
 
-  document.querySelectorAll('.c-panel').forEach((p) => iframeObserver.observe(p));
+  // Pause rAF loop when >3 viewports away; resume when within 3 viewports.
+  const lifecycleObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      const iframe = entry.target.querySelector('.sa-frame');
+      if (!iframe || iframe.dataset.src) return; // not yet loaded
+      if (entry.isIntersecting) {
+        callHook(iframe, '__resume');
+      } else {
+        callHook(iframe, '__pause');
+      }
+    });
+  }, { rootMargin: '300% 0px' });
+
+  document.querySelectorAll('.c-panel').forEach((p) => {
+    loadObserver.observe(p);
+    lifecycleObserver.observe(p);
+  });
 }
 
 if (document.readyState === 'loading') {

@@ -23,11 +23,7 @@ export function initProgressRail(sections) {
 
     notch.addEventListener('click', () => {
       const target = document.getElementById(`c-${sec.id}`);
-      if (target && window._lenis) {
-        window._lenis.scrollTo(target, { offset: 0, duration: 1.4 });
-      } else if (target) {
-        target.scrollIntoView({ behavior: 'smooth' });
-      }
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
     });
 
     track.appendChild(notch);

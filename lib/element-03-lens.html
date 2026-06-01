@@ -37,6 +37,7 @@
     transition:opacity 1s ease; }
   #hint .g { color:rgba(232,199,102,0.7); }
 </style>
+<script>(function(){var r=window.requestAnimationFrame.bind(window),p=null,f=false;window.requestAnimationFrame=function(c){if(f){p=c;return 0;}return r(c);};window.__pause=function(){f=true;};window.__resume=function(){if(!f)return;f=false;if(p){var c=p;p=null;r(c);}};})();</script>
 </head>
 <body>
   <div id="scene"><canvas id="c"></canvas></div>
