@@ -50,9 +50,8 @@ function buildCanvasPanel(data) {
 
   const iframe = document.createElement('iframe');
   iframe.className = 'sa-frame';
-  iframe.src = data.iframeSrc + '?t=' + BUILD_TS;
+  iframe.dataset.src = data.iframeSrc + '?t=' + BUILD_TS;
   iframe.title = data.iframeTitle;
-  iframe.setAttribute('loading', 'lazy');
   iframe.setAttribute('allow', '');
   pin.appendChild(iframe);
 
@@ -407,6 +406,27 @@ function init() {
   });
 
   ScrollTrigger.refresh();
+
+  // Load iframes only when near the viewport; unload when far away to stop
+  // their canvas render loops. rootMargin 150% = preload 1.5 viewports ahead.
+  const iframeObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      const iframe = entry.target.querySelector('.sa-frame');
+      if (!iframe) return;
+      if (entry.isIntersecting) {
+        const pending = iframe.dataset.src;
+        if (pending) { iframe.src = pending; delete iframe.dataset.src; }
+      } else {
+        // Unload once the panel is more than 2 viewports away from the viewport
+        if (iframe.src && !iframe.src.includes('about:blank')) {
+          iframe.dataset.src = iframe.src;
+          iframe.src = 'about:blank';
+        }
+      }
+    });
+  }, { rootMargin: '150% 0px' });
+
+  document.querySelectorAll('.c-panel').forEach((p) => iframeObserver.observe(p));
 }
 
 if (document.readyState === 'loading') {
