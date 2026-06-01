@@ -1,4 +1,3 @@
-import Lenis from 'https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.mjs';
 import { sections } from './content.js';
 import { REDUCED_MOTION, callHook } from './utils.js';
 import { initProgressRail } from './components/progress-rail.js';
@@ -212,8 +211,7 @@ function driveScrub(panel, data) {
     end: 'bottom bottom',
     pin: pin,
     pinSpacing: false,
-    scrub: 1.4,
-    anticipatePin: 1,
+    scrub: 0.8,
     onUpdate: (self) => callHook(iframe, hook, self.progress),
   });
   return () => st.kill();
@@ -253,7 +251,7 @@ function driveAdvance(panel) {
   proxy.addEventListener('wheel', (e) => {
     e.preventDefault();
     try { iframe.contentWindow?.__advance?.(e.deltaY * 0.4); } catch (err) {}
-    if (window._lenis) window._lenis.scrollTo(window._lenis.scroll + e.deltaY);
+    window.scrollBy({ top: e.deltaY, behavior: 'instant' });
   }, { passive: false });
 }
 
@@ -274,7 +272,7 @@ function driveRow(panel) {
   proxy.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (e.deltaY < 0) { try { iframe.contentWindow?.__row?.(Math.min(-e.deltaY * 0.015, 2)); } catch (err) {} }
-    if (window._lenis) window._lenis.scrollTo(window._lenis.scroll + e.deltaY);
+    window.scrollBy({ top: e.deltaY, behavior: 'instant' });
   }, { passive: false });
 }
 
@@ -282,7 +280,7 @@ function driveRow(panel) {
 function forwardWheel(panel) {
   panel.querySelector('.c-proxy').addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (window._lenis) window._lenis.scrollTo(window._lenis.scroll + e.deltaY);
+    window.scrollBy({ top: e.deltaY, behavior: 'instant' });
   }, { passive: false });
 }
 
@@ -344,20 +342,7 @@ function revealTextPanel(panel) {
 function init() {
   gsap.registerPlugin(ScrollTrigger);
 
-  if (!REDUCED_MOTION) {
-    const lenis = new Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      wheelMultiplier: 1,
-      touchMultiplier: 2,
-      smoothTouch: false,
-      normalizeWheel: true,
-    });
-    window._lenis = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
-    gsap.ticker.add((time) => lenis.raf(time * 1000));
-    gsap.ticker.lagSmoothing(0);
-  }
+  // Native scroll — ScrollTrigger handles updates automatically.
 
   const app = document.getElementById('app');
   const cleanups = [];
@@ -407,22 +392,17 @@ function init() {
 
   ScrollTrigger.refresh();
 
-  // Load iframes only when near the viewport; unload when far away to stop
-  // their canvas render loops. rootMargin 150% = preload 1.5 viewports ahead.
+  // Load each iframe once when it comes within 150% of the viewport.
+  // Never unload — avoids the re-parse/re-init cost when scrolling back.
   const iframeObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
       const iframe = entry.target.querySelector('.sa-frame');
-      if (!iframe) return;
-      if (entry.isIntersecting) {
-        const pending = iframe.dataset.src;
-        if (pending) { iframe.src = pending; delete iframe.dataset.src; }
-      } else {
-        // Unload once the panel is more than 2 viewports away from the viewport
-        if (iframe.src && !iframe.src.includes('about:blank')) {
-          iframe.dataset.src = iframe.src;
-          iframe.src = 'about:blank';
-        }
+      if (iframe?.dataset.src) {
+        iframe.src = iframe.dataset.src;
+        delete iframe.dataset.src;
       }
+      iframeObserver.unobserve(entry.target);
     });
   }, { rootMargin: '150% 0px' });
 
