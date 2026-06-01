@@ -72,4 +72,6 @@ src/
 
 ## Live site
 
-[https://surface-and-ash.netlify.app](https://surface-and-ash.netlify.app) *(deploy pending)*
+[https://yuvaanparwaney.github.io/gatsby-site/](https://yuvaanparwaney.github.io/gatsby-site/)
+
+Hosted on GitHub Pages from the `main` branch (root). Every push to `main` redeploys automatically.
